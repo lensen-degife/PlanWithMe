@@ -1336,7 +1336,7 @@ function ProjectDetailsPage() {
                                     {/* SELECTED TASK & COMMENTS SECTION */}
                                     {selectedTask && (
                                         <section
-                                            className={`fixed bottom-0 right-20 z-50 flex w-[calc(100vw-2rem)] sm:w-96 flex-col rounded-t-2xl border border-b-0 border-gray-200 bg-white shadow-2xl transition-all dark:border-gray-800 dark:bg-gray-900 ${isMinimized ? 'h-auto' : 'max-h-[80vh]'
+                                            className={`fixed bottom-0 right-20 z-50 flex w-[calc(100vw-2rem)] sm:w-120 flex-col rounded-t-2xl border border-b-0 border-gray-200 bg-white shadow-2xl transition-all dark:border-gray-800 dark:bg-gray-900 ${isMinimized ? 'h-auto' : 'max-h-[80vh]'
                                                 }`}
                                         >
 
@@ -1346,9 +1346,6 @@ function ProjectDetailsPage() {
                                                     }`}
                                             >
                                                 <div className="min-w-0 flex-1">
-                                                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                                                        {isMinimized && `(${comments.length})`}
-                                                    </span>
                                                     <h3 className="truncate  text-sm sm:text-base font-bold dark:text-white">
                                                         {selectedTask.title}
                                                     </h3>
@@ -1395,19 +1392,19 @@ function ProjectDetailsPage() {
                                                         <div className="mt-4 flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
                                                             <span>
                                                                 Status:{' '}
-                                                                <strong className="text-gray-800 dark:text-gray-200">
+                                                                <strong className="text-[#06d95a] dark:text-gray-200">
                                                                     {selectedTask.status}
                                                                 </strong>
                                                             </span>
                                                             <span>
                                                                 Priority:{' '}
-                                                                <strong className="text-gray-800 dark:text-gray-200">
+                                                                <strong className="text-[#D97706] dark:text-gray-200">
                                                                     {selectedTask.priority}
                                                                 </strong>
                                                             </span>
                                                             <span>
                                                                 Due date:{' '}
-                                                                <strong className="text-gray-800 dark:text-gray-200">
+                                                                <strong className="text-[#0284C7] dark:text-gray-200">
                                                                     {selectedTask.dueDate
                                                                         ? new Date(selectedTask.dueDate).toLocaleDateString()
                                                                         : 'No due date'}
@@ -1422,7 +1419,11 @@ function ProjectDetailsPage() {
                                                             </h4>
 
                                                             {commentsLoading ? (
-                                                                <p className="mt-3 text-xs text-gray-400">Loading discussion...</p>
+                                                                <div className='flex flex-col justify-center items-center'>
+                                                                    <Loader2 className="h-6 w-6 animate-spin text-[#637ef6] dark:text-blue-400" />
+
+                                                                    <p className='text-sm font-medium'>Loading comments...</p>
+                                                                </div>
                                                             ) : comments.length === 0 ? (
                                                                 <p className="mt-3 text-xs text-gray-400">
                                                                     No comments yet. Start the conversation!
@@ -1435,7 +1436,7 @@ function ProjectDetailsPage() {
                                                                         return (
                                                                             <div
                                                                                 key={comment.id}
-                                                                                className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-800/50"
+                                                                                className="rounded-xl border font-bold text-lg border-[#d7e1f0b3] bg-gray-50/50 p-3 dark:border-gray-800 dark:bg-gray-800/50"
                                                                             >
                                                                                 <div className="flex flex-wrap justify-between gap-2">
                                                                                     <strong className="text-xs font-bold text-gray-800 dark:text-gray-200">
@@ -1512,7 +1513,7 @@ function ProjectDetailsPage() {
                                                     {/* PINNED COMMENT INPUT AT BOTTOM */}
                                                     <form
                                                         onSubmit={handleCreateComment}
-                                                        className="border-t border-gray-100 bg-white p-3 sm:p-4 dark:border-gray-800 dark:bg-gray-900 space-y-2"
+                                                        className="border-t border-gray-100 bg-[#eff3fff1] p-3 sm:p-4 dark:border-gray-800 dark:bg-gray-900 space-y-2"
                                                     >
                                                         <textarea
                                                             value={commentContent}
@@ -1521,15 +1522,21 @@ function ProjectDetailsPage() {
                                                             maxLength={2000}
                                                             required
                                                             rows={2}
-                                                            className={inputClass}
+                                                            className='auth-input'
                                                         />
-                                                        <div className="flex justify-end">
+                                                        <div>
                                                             <button
                                                                 type="submit"
                                                                 disabled={submittingComment || !commentContent.trim()}
-                                                                className={buttonClass}
+                                                                className="flex main_btn justify-center items-center"
                                                             >
-                                                                {submittingComment ? 'Posting...' : 'Post Comment'}
+                                                                {submittingComment && (
+                                                                    <span
+                                                                        className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                                                        aria-hidden="true"
+                                                                    />
+                                                                )}
+                                                                <span className={submittingComment ? 'invisible' : ''}>Post Comment</span>
                                                             </button>
                                                         </div>
                                                     </form>

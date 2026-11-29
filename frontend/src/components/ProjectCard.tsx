@@ -19,7 +19,7 @@ function ProjectCard({ project, index }: ProjectCardProps) {
         <button
             type="button"
             onClick={() => navigate(`/projects/${project.id}`)}
-            className="group border-t w-full min-w-0 rounded-2xl  p-5 sm:p-6 text-left shadow-md text-[#071030] transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:bg-gray-900 dark:border"
+            className="group shadow-[0_-8px_6px_-1px_rgba(0,0,0,0.06)]  w-full min-w-0 rounded-2xl  p-5 sm:p-6 text-left  text-[#071030] transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:bg-gray-900 dark:border"
         >
             <div className="flex items-start justify-between gap-3">
                 <div className="flex h-10 w-10 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-xl shadow text-[#637ef6] dark:bg-blue-900/40 dark:text-blue-400">
