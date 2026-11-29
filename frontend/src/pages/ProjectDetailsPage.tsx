@@ -111,6 +111,8 @@ function ProjectDetailsPage() {
     const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
     const [editedCommentContent, setEditedCommentContent] = useState('')
 
+    const [isMinimized, setIsMinimized] = useState(false)
+
     const inputClass =
         'w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:ring-blue-500/20'
 
@@ -940,7 +942,7 @@ function ProjectDetailsPage() {
                             {activeTab === 'tasks' && (
 
                                 <div className="space-y-6">
-                                    <button className='flex ml-auto p-5 max-w-50 main_btn'
+                                    <button className='flex justify-center ml-auto max-w-45 main_btn mr-6'
                                         onClick={() => { setShowTaskForm(true) }}
                                     >
                                         + Create a New Task
@@ -1333,156 +1335,206 @@ function ProjectDetailsPage() {
 
                                     {/* SELECTED TASK & COMMENTS SECTION */}
                                     {selectedTask && (
-                                        <section className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-6 shadow-xs dark:border-gray-800 dark:bg-gray-900">
-                                            <div className="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-800 gap-2">
+                                        <section
+                                            className={`fixed bottom-0 right-20 z-50 flex w-[calc(100vw-2rem)] sm:w-96 flex-col rounded-t-2xl border border-b-0 border-gray-200 bg-white shadow-2xl transition-all dark:border-gray-800 dark:bg-gray-900 ${isMinimized ? 'h-auto' : 'max-h-[80vh]'
+                                                }`}
+                                        >
+
+                                            <div
+                                                onClick={() => setIsMinimized(prev => !prev)}
+                                                className={`flex cursor-pointer bg-[#071030] text-[#c2c6dc] select-none items-center justify-between gap-2 px-4 py-3 ${isMinimized ? '' : 'border-b border-gray-100 dark:border-gray-800'
+                                                    }`}
+                                            >
                                                 <div className="min-w-0 flex-1">
-                                                    <span className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-                                                        Selected Task
+                                                    <span className="block text-[10px] font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                                                        {isMinimized && `(${comments.length})`}
                                                     </span>
-                                                    <h3 className="mt-1 text-lg sm:text-xl font-bold text-gray-900 dark:text-white wrap-break-word">
+                                                    <h3 className="truncate  text-sm sm:text-base font-bold dark:text-white">
                                                         {selectedTask.title}
                                                     </h3>
                                                 </div>
 
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        setSelectedTask(null)
-                                                        setComments([])
-                                                    }}
-                                                    className="rounded-xl border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-500 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 shrink-0"
-                                                >
-                                                    ✕ Close
-                                                </button>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        aria-label={isMinimized ? 'Expand task panel' : 'Minimize task panel'}
+                                                        onClick={e => {
+                                                            e.stopPropagation()
+                                                            setIsMinimized(prev => !prev)
+                                                        }}
+                                                        className="rounded-lg border px-2.5 py-1 text-xs font-bold hover:bg-[#c2c6dc] hover:text-[#071030] dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
+                                                    >
+                                                        {isMinimized ? '▲' : '—'}
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        aria-label="Close task panel"
+                                                        onClick={e => {
+                                                            e.stopPropagation()
+                                                            setSelectedTask(null)
+                                                            setComments([])
+                                                            setIsMinimized(false)
+                                                        }}
+                                                        className="rounded-lg border px-2.5 py-1 text-xs font-bold hover:bg-[#c2c6dc] hover:text-[#071030] dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
+                                                    >
+                                                        ✕
+                                                    </button>
+                                                </div>
                                             </div>
 
-                                            <p className="mt-4 text-xs sm:text-sm text-gray-600 dark:text-gray-300 wrap-break-word">
-                                                {selectedTask.description || 'No description provided.'}
-                                            </p>
+                                            {/* COLLAPSIBLE CONTENT */}
+                                            {!isMinimized && (
+                                                <>
+                                                    {/* SCROLLABLE TASK DETAILS & COMMENTS */}
+                                                    <div className="flex-1 bg-[#eff3fff1] overflow-y-auto p-4 sm:p-5">
+                                                        <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 wrap-break-word">
+                                                            {selectedTask.description || 'No description provided.'}
+                                                        </p>
 
-                                            <div className="mt-4 flex flex-wrap gap-4 text-xs text-gray-500 dark:text-gray-400">
-                                                <span>Status: <strong className="text-gray-800 dark:text-gray-200">{selectedTask.status}</strong></span>
-                                                <span>Priority: <strong className="text-gray-800 dark:text-gray-200">{selectedTask.priority}</strong></span>
-                                                <span>
-                                                    Due date: <strong className="text-gray-800 dark:text-gray-200">
-                                                        {selectedTask.dueDate
-                                                            ? new Date(selectedTask.dueDate).toLocaleDateString()
-                                                            : 'No due date'}
-                                                    </strong>
-                                                </span>
-                                            </div>
+                                                        <div className="mt-4 flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400">
+                                                            <span>
+                                                                Status:{' '}
+                                                                <strong className="text-gray-800 dark:text-gray-200">
+                                                                    {selectedTask.status}
+                                                                </strong>
+                                                            </span>
+                                                            <span>
+                                                                Priority:{' '}
+                                                                <strong className="text-gray-800 dark:text-gray-200">
+                                                                    {selectedTask.priority}
+                                                                </strong>
+                                                            </span>
+                                                            <span>
+                                                                Due date:{' '}
+                                                                <strong className="text-gray-800 dark:text-gray-200">
+                                                                    {selectedTask.dueDate
+                                                                        ? new Date(selectedTask.dueDate).toLocaleDateString()
+                                                                        : 'No due date'}
+                                                                </strong>
+                                                            </span>
+                                                        </div>
 
-                                            {/* COMMENTS */}
-                                            <div className="z-50 fixed mt-6 border-t border-gray-100 dark:border-gray-800 pt-5">
-                                                <h4 className="font-bold text-gray-900 dark:text-white">
-                                                    Comments ({comments.length})
-                                                </h4>
+                                                        {/* COMMENTS */}
+                                                        <div className="mt-8 border-t pt-4 dark:border-gray-800">
+                                                            <h4 className="text-sm font-bold text-gray-900 dark:text-white">
+                                                                Comments ({comments.length})
+                                                            </h4>
 
-                                                {commentsLoading ? (
-                                                    <p className="mt-4 text-xs text-gray-400">Loading discussion...</p>
-                                                ) : comments.length === 0 ? (
-                                                    <p className="mt-4 text-xs text-gray-400">No comments yet. Start the conversation!</p>
-                                                ) : (
-                                                    <div className="mt-4 space-y-3">
-                                                        {comments.map(comment => {
-                                                            const isAuthor = comment.authorId === currentUser?.id
+                                                            {commentsLoading ? (
+                                                                <p className="mt-3 text-xs text-gray-400">Loading discussion...</p>
+                                                            ) : comments.length === 0 ? (
+                                                                <p className="mt-3 text-xs text-gray-400">
+                                                                    No comments yet. Start the conversation!
+                                                                </p>
+                                                            ) : (
+                                                                <div className="mt-3 space-y-3">
+                                                                    {comments.map(comment => {
+                                                                        const isAuthor = comment.authorId === currentUser?.id
 
-                                                            return (
-                                                                <div
-                                                                    key={comment.id}
-                                                                    className="rounded-xl border border-gray-100 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-800/50"
-                                                                >
-                                                                    <div className="flex flex-wrap justify-between gap-2">
-                                                                        <strong className="text-xs font-bold text-gray-800 dark:text-gray-200">
-                                                                            {comment.author?.name || 'Team member'}
-                                                                        </strong>
-                                                                        <span className="text-[11px] text-gray-400">
-                                                                            {new Date(comment.createdAt).toLocaleString()}
-                                                                        </span>
-                                                                    </div>
-
-                                                                    {editingCommentId === comment.id ? (
-                                                                        <div className="mt-3">
-                                                                            <textarea
-                                                                                value={editedCommentContent}
-                                                                                onChange={e => setEditedCommentContent(e.target.value)}
-                                                                                className={inputClass}
-                                                                                rows={2}
-                                                                            />
-                                                                            <div className="mt-2 flex gap-2">
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => handleUpdateComment(comment.id)}
-                                                                                    disabled={!editedCommentContent.trim()}
-                                                                                    className={buttonClass}
-                                                                                >
-                                                                                    Save
-                                                                                </button>
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => setEditingCommentId(null)}
-                                                                                    className="rounded-xl border border-gray-200 px-3 py-1.5 text-xs text-gray-600 dark:border-gray-700 dark:text-gray-300"
-                                                                                >
-                                                                                    Cancel
-                                                                                </button>
-                                                                            </div>
-                                                                        </div>
-                                                                    ) : (
-                                                                        <>
-                                                                            <p className="mt-2 text-xs leading-relaxed text-gray-700 dark:text-gray-300">
-                                                                                {comment.content}
-                                                                            </p>
-
-                                                                            {isAuthor && (
-                                                                                <div className="mt-3 flex gap-3 text-xs">
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        onClick={() => {
-                                                                                            setEditingCommentId(comment.id)
-                                                                                            setEditedCommentContent(comment.content)
-                                                                                        }}
-                                                                                        className="font-medium text-blue-600 hover:underline dark:text-blue-400"
-                                                                                    >
-                                                                                        Edit
-                                                                                    </button>
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        onClick={() => handleDeleteComment(comment.id)}
-                                                                                        className="font-medium text-red-600 hover:underline dark:text-red-400"
-                                                                                    >
-                                                                                        Delete
-                                                                                    </button>
+                                                                        return (
+                                                                            <div
+                                                                                key={comment.id}
+                                                                                className="rounded-xl border border-gray-100 bg-gray-50 p-3 dark:border-gray-800 dark:bg-gray-800/50"
+                                                                            >
+                                                                                <div className="flex flex-wrap justify-between gap-2">
+                                                                                    <strong className="text-xs font-bold text-gray-800 dark:text-gray-200">
+                                                                                        {comment.author?.name || 'Team member'}
+                                                                                    </strong>
+                                                                                    <span className="text-[11px] text-gray-400">
+                                                                                        {new Date(comment.createdAt).toLocaleString()}
+                                                                                    </span>
                                                                                 </div>
-                                                                            )}
-                                                                        </>
-                                                                    )}
-                                                                </div>
-                                                            )
-                                                        })}
-                                                    </div>
-                                                )}
 
-                                                <form onSubmit={handleCreateComment} className="mt-5 space-y-3">
-                                                    <textarea
-                                                        value={commentContent}
-                                                        onChange={e => setCommentContent(e.target.value)}
-                                                        placeholder="Write a comment..."
-                                                        maxLength={2000}
-                                                        required
-                                                        rows={2}
-                                                        className={inputClass}
-                                                    />
-                                                    <div className="flex justify-end">
-                                                        <button
-                                                            type="submit"
-                                                            disabled={submittingComment || !commentContent.trim()}
-                                                            className={buttonClass}
-                                                        >
-                                                            {submittingComment ? 'Posting...' : 'Post Comment'}
-                                                        </button>
+                                                                                {editingCommentId === comment.id ? (
+                                                                                    <div className="mt-2">
+                                                                                        <textarea
+                                                                                            value={editedCommentContent}
+                                                                                            onChange={e => setEditedCommentContent(e.target.value)}
+                                                                                            className={inputClass}
+                                                                                            rows={2}
+                                                                                        />
+                                                                                        <div className="mt-2 flex gap-2">
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => handleUpdateComment(comment.id)}
+                                                                                                disabled={!editedCommentContent.trim()}
+                                                                                                className={buttonClass}
+                                                                                            >
+                                                                                                Save
+                                                                                            </button>
+                                                                                            <button
+                                                                                                type="button"
+                                                                                                onClick={() => setEditingCommentId(null)}
+                                                                                                className="rounded-xl border border-gray-200 px-3 py-1.5 text-xs text-gray-600 dark:border-gray-700 dark:text-gray-300"
+                                                                                            >
+                                                                                                Cancel
+                                                                                            </button>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                ) : (
+                                                                                    <>
+                                                                                        <p className="mt-1.5 text-xs leading-relaxed text-gray-700 dark:text-gray-300 wrap-break-word">
+                                                                                            {comment.content}
+                                                                                        </p>
+
+                                                                                        {isAuthor && (
+                                                                                            <div className="mt-2 flex gap-3 text-xs">
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => {
+                                                                                                        setEditingCommentId(comment.id)
+                                                                                                        setEditedCommentContent(comment.content)
+                                                                                                    }}
+                                                                                                    className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                                                                                                >
+                                                                                                    Edit
+                                                                                                </button>
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => handleDeleteComment(comment.id)}
+                                                                                                    className="font-medium text-red-600 hover:underline dark:text-red-400"
+                                                                                                >
+                                                                                                    Delete
+                                                                                                </button>
+                                                                                            </div>
+                                                                                        )}
+                                                                                    </>
+                                                                                )}
+                                                                            </div>
+                                                                        )
+                                                                    })}
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                     </div>
-                                                </form>
-                                            </div>
+
+                                                    {/* PINNED COMMENT INPUT AT BOTTOM */}
+                                                    <form
+                                                        onSubmit={handleCreateComment}
+                                                        className="border-t border-gray-100 bg-white p-3 sm:p-4 dark:border-gray-800 dark:bg-gray-900 space-y-2"
+                                                    >
+                                                        <textarea
+                                                            value={commentContent}
+                                                            onChange={e => setCommentContent(e.target.value)}
+                                                            placeholder="Write a comment..."
+                                                            maxLength={2000}
+                                                            required
+                                                            rows={2}
+                                                            className={inputClass}
+                                                        />
+                                                        <div className="flex justify-end">
+                                                            <button
+                                                                type="submit"
+                                                                disabled={submittingComment || !commentContent.trim()}
+                                                                className={buttonClass}
+                                                            >
+                                                                {submittingComment ? 'Posting...' : 'Post Comment'}
+                                                            </button>
+                                                        </div>
+                                                    </form>
+                                                </>
+                                            )}
                                         </section>
                                     )}
                                 </div>

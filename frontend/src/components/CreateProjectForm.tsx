@@ -49,7 +49,7 @@ function CreateProjectForm({ onSubmit, onClose }: CreateProjectFormProps) {
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
-                        <label className="field">    
+                        <label className="field">
                             Project Name
                         </label>
 
@@ -82,10 +82,18 @@ function CreateProjectForm({ onSubmit, onClose }: CreateProjectFormProps) {
                     )}
 
                     <div className="flex gap-3">
+
                         <button
                             type="submit"
                             disabled={creating}
-                            className="main_btn"    >
+                            className="flex main_btn justify-center items-center"
+                        >
+                            {creating && (
+                                <span
+                                    className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                    aria-hidden="true"
+                                />
+                            )}
                             <span className={creating ? 'invisible' : ''}>Create Project</span>
                         </button>
 
