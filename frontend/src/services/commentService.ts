@@ -66,13 +66,14 @@ export const deleteTaskComment = async (
 };
 
 export const reactToComment = async (
+  projectId: string,
+  taskId: string,
   commentId: string,
   type: ReactionType
 ): Promise<CommentReactionSummary> => {
   const response = await api.post(
-    `/comments/${commentId}/reaction`,
+    `projects/${projectId}/tasks/${taskId}/comments/${commentId}/reaction `,
     { type }
   );
-
   return response.data.reaction;
 };

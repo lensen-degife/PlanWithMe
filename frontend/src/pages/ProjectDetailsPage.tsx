@@ -1478,6 +1478,8 @@ function ProjectDetailsPage() {
                                                                                             {comments.map((comment) => (
                                                                                                 <div key={comment.id}>
                                                                                                     <CommentReactions
+                                                                                                        projectId={projectId!}
+                                                                                                        taskId={selectedTask!.id}
                                                                                                         commentId={comment.id}
                                                                                                         likes={comment.likes}
                                                                                                         dislikes={comment.dislikes}

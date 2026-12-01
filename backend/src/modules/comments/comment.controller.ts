@@ -90,8 +90,8 @@ export const reactToComment = async (
 ) => {
     try {
         const { commentId } = req.params;
-        const { type } = res.locals.validatedData;
-        const userId = res.locals.user.userId;
+        const { type } = req.body;
+        const userId = req.user!.userId;
 
         const result = await toggleCommentReaction({
             commentId,

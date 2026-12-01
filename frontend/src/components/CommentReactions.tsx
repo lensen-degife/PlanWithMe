@@ -4,6 +4,8 @@ import { reactToComment } from '../services/commentService';
 import { ThumbsUp, ThumbsDown } from 'lucide-react'
 
 interface CommentReactionsProps {
+  projectId: string;
+  taskId: string;
   commentId: string;
   likes: number;
   dislikes: number;
@@ -11,9 +13,11 @@ interface CommentReactionsProps {
 }
 
 function CommentReactions({
+  projectId,
+  taskId,
   commentId,
-  likes,
-  dislikes,
+  likes = 0,
+  dislikes = 0,
   userReaction
 }: CommentReactionsProps) {
 
@@ -28,7 +32,7 @@ function CommentReactions({
     try {
       setLoading(true);
 
-      const result = await reactToComment(commentId, type);
+      const result = await reactToComment(projectId, taskId, commentId, type);
 
       setReaction(result.userReaction);
       setLikeCount(result.likes);
@@ -66,7 +70,7 @@ function CommentReactions({
             : 'text-gray-500 hover:text-red-600'
             }`}
         >
-          <ThumbsDown size={12}/>
+          <ThumbsDown size={12} />
           <span>{dislikeCount}</span>
         </button>
       </div>

@@ -73,7 +73,15 @@ export const createComment = async (
 
         }, tx);
 
-        return { comment };
+        return {
+            comment: {
+                ...comment,
+                likes: 0,
+                dislikes: 0,
+                userReaction: null
+            }
+
+        };
     })
 };
 
