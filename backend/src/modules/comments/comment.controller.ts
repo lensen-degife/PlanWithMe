@@ -1,6 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { createCommentSchema, updateCommentSchema } from "./comment.validation";
-import { createComment, getComments, updateComment, deleteComment } from "./comment.service";
+import { createComment, getComments, updateComment, deleteComment, toggleCommentReaction } from "./comment.service";
 
 export const createCommentController = async (
     req: Request<{ projectId: string, taskId: string }>,
@@ -77,6 +76,33 @@ export const deleteCommentController = async (req: Request<{ projectId: string, 
         return res.status(200).json({
             success: true,
             message: "Comment deleted successfully",
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+
+export const reactToComment = async (
+    req: Request<{ commentId: string }>,
+    res: Response,
+    next: NextFunction
+) => {
+    try {
+        const { commentId } = req.params;
+        const { type } = res.locals.validatedData;
+        const userId = res.locals.user.userId;
+
+        const result = await toggleCommentReaction({
+            commentId,
+            userId,
+            type
+        });
+
+        res.status(200).json({
+            success: true,
+            message: 'Comment reaction updated successfully',
+            reaction: result
         });
     } catch (error) {
         next(error);

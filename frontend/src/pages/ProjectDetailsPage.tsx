@@ -27,7 +27,10 @@ import { HeaderNav } from '../components/HeaderNav'
 import { AppSidebar } from '../components/AppSidebar'
 import { getStoredUser } from '../services/authService'
 import axios from 'axios'
-import { Loader2 } from 'lucide-react'
+
+import { Loader2, MessageSquare } from 'lucide-react'
+
+import CommentReactions from '../components/CommentReactions'
 
 type Tab = 'overview' | 'tasks' | 'members'
 
@@ -623,10 +626,7 @@ function ProjectDetailsPage() {
                 return 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
         }
     }
-
-
     const [showTaskForm, setShowTaskForm] = useState(false);
-
 
     return <>
         <HeaderNav
@@ -713,7 +713,8 @@ function ProjectDetailsPage() {
 
                             {/* ALERTS */}
                             {message && (
-                                <div className="flex items-center justify-between rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-900/50 dark:bg-green-950/40 dark:text-green-300">
+                                <div className="absolute right-6  items-center justify-between rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-900/50 dark:bg-green-950/40 dark:text-green-300">
+
                                     <span>{message}</span>
                                     <button type="button" onClick={() => setMessage('')} className="font-bold">
                                         ✕
@@ -808,15 +809,6 @@ function ProjectDetailsPage() {
                             {activeTab === 'overview' && (
                                 <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
                                     <div className="space-y-6 xl:col-span-2">
-                                        <section className="rounded-2xl p-6 shadow-md dark:border-gray-800 dark:bg-gray-900">
-                                            <h2 className="font-bold text-gray-900 dark:text-white">
-                                                About Project
-                                            </h2>
-                                            <p className="mt-3 text-sm leading-7 text-gray-600 dark:text-gray-300">
-                                                {project.description || 'No project description has been added yet.'}
-                                            </p>
-                                        </section>
-
                                         <section className="rounded-2xl p-6 shadow-md dark:border-gray-800 dark:bg-gray-900">
                                             <div className="mb-5 flex items-center justify-between">
                                                 <h2 className="font-bold text-gray-900 dark:text-white">
@@ -942,11 +934,80 @@ function ProjectDetailsPage() {
                             {activeTab === 'tasks' && (
 
                                 <div className="space-y-6">
-                                    <button className='flex justify-center ml-auto max-w-45 main_btn mr-6'
-                                        onClick={() => { setShowTaskForm(true) }}
-                                    >
-                                        + Create a New Task
-                                    </button>
+                                    <section className="flex flex-wrap items-center rounded-2xl p-4 dark:border-gray-800 dark:bg-gray-900">
+                                        <div className='flex items-center gap-2'>
+                                            <span className="text-xs font-bold uppercase tracking-wider text-gray-400">
+                                                Filters:
+                                            </span>
+
+                                            <select
+                                                value={filters.status}
+                                                onChange={e => {
+                                                    setFilters(f => ({ ...f, status: e.target.value }))
+                                                    setCurrentPage(1)
+                                                }}
+                                                className="rounded-xl shadow-md px-3 py-2 text-xs font-medium outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                                            >
+                                                <option value="">All statuses</option>
+                                                <option value="TODO">To Do</option>
+                                                <option value="IN_PROGRESS">In Progress</option>
+                                                <option value="REVIEW">Review</option>
+                                                <option value="DONE">Done</option>
+                                            </select>
+
+                                            <select
+                                                value={filters.priority}
+                                                onChange={e => {
+                                                    setFilters(f => ({ ...f, priority: e.target.value }))
+                                                    setCurrentPage(1)
+                                                }}
+                                                className="rounded-xl shadow-md px-3 py-2 text-xs font-medium outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                                            >
+                                                <option value="">All priorities</option>
+                                                <option value="LOW">Low</option>
+                                                <option value="MEDIUM">Medium</option>
+                                                <option value="HIGH">High</option>
+                                                <option value="URGENT">Urgent</option>
+                                            </select>
+
+                                            <select
+                                                value={filters.assigneeId}
+                                                onChange={e => {
+                                                    setFilters(f => ({ ...f, assigneeId: e.target.value }))
+                                                    setCurrentPage(1)
+                                                }}
+                                                className="rounded-xl shadow-md px-3 py-2 text-xs font-medium outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                                            >
+                                                <option value="">All assignees</option>
+                                                {members.map(member => (
+                                                    <option key={member.userId} value={member.userId}>
+                                                        {member.user.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+
+                                            {(filters.status || filters.priority || filters.assigneeId || taskSearch) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setFilters({ status: '', priority: '', assigneeId: '' })
+                                                        setTaskSearch('')
+                                                        setCurrentPage(1)
+                                                    }}
+                                                    className="ml-auto text-xs font-semibold text-[#637ef6] hover:underline dark:text-blue-400"
+                                                >
+                                                    Clear filters
+                                                </button>
+                                            )}
+
+                                        </div>
+                                        <button className='main_btn max-w-45 ml-auto right-2'
+                                            onClick={() => { setShowTaskForm(true) }}
+                                        >
+                                            + Create a New Task
+                                        </button>
+                                    </section>
+
                                     {/* CREATE TASK SECTION */}
                                     {
                                         showTaskForm && (
@@ -1051,71 +1112,7 @@ function ProjectDetailsPage() {
                                     }
 
                                     {/* FILTERS SECTION */}
-                                    <section className="flex flex-wrap items-center gap-3 rounded-2xl p-4 shadow-md dark:border-gray-800 dark:bg-gray-900">
-                                        <span className="text-xs font-bold uppercase tracking-wider text-gray-400">
-                                            Filters:
-                                        </span>
 
-                                        <select
-                                            value={filters.status}
-                                            onChange={e => {
-                                                setFilters(f => ({ ...f, status: e.target.value }))
-                                                setCurrentPage(1)
-                                            }}
-                                            className="rounded-xl shadow-md px-3 py-2 text-xs font-medium outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                                        >
-                                            <option value="">All statuses</option>
-                                            <option value="TODO">To Do</option>
-                                            <option value="IN_PROGRESS">In Progress</option>
-                                            <option value="REVIEW">Review</option>
-                                            <option value="DONE">Done</option>
-                                        </select>
-
-                                        <select
-                                            value={filters.priority}
-                                            onChange={e => {
-                                                setFilters(f => ({ ...f, priority: e.target.value }))
-                                                setCurrentPage(1)
-                                            }}
-                                            className="rounded-xl shadow-md px-3 py-2 text-xs font-medium outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                                        >
-                                            <option value="">All priorities</option>
-                                            <option value="LOW">Low</option>
-                                            <option value="MEDIUM">Medium</option>
-                                            <option value="HIGH">High</option>
-                                            <option value="URGENT">Urgent</option>
-                                        </select>
-
-                                        <select
-                                            value={filters.assigneeId}
-                                            onChange={e => {
-                                                setFilters(f => ({ ...f, assigneeId: e.target.value }))
-                                                setCurrentPage(1)
-                                            }}
-                                            className="rounded-xl shadow-md px-3 py-2 text-xs font-medium outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                                        >
-                                            <option value="">All assignees</option>
-                                            {members.map(member => (
-                                                <option key={member.userId} value={member.userId}>
-                                                    {member.user.name}
-                                                </option>
-                                            ))}
-                                        </select>
-
-                                        {(filters.status || filters.priority || filters.assigneeId || taskSearch) && (
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setFilters({ status: '', priority: '', assigneeId: '' })
-                                                    setTaskSearch('')
-                                                    setCurrentPage(1)
-                                                }}
-                                                className="ml-auto text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
-                                            >
-                                                Clear filters
-                                            </button>
-                                        )}
-                                    </section>
 
                                     {/* TASK LIST */}
                                     <section className="space-y-4">
@@ -1124,7 +1121,7 @@ function ProjectDetailsPage() {
                                                 Tasks ({pagination.total})
                                             </h2>
                                             {loadingTasks && (
-                                                <span className="text-xs text-gray-400">Updating tasks...</span>
+                                                <span className="text-xs text-gray-400"><Loader2 /> Updating tasks...</span>
                                             )}
                                         </div>
 
@@ -1224,7 +1221,7 @@ function ProjectDetailsPage() {
                                                                     onClick={() => setSelectedTask(task)}
                                                                     className="rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400 transition"
                                                                 >
-                                                                    Comments
+                                                                    <MessageSquare size={18} />
                                                                 </button>
                                                             </div>
                                                         </div>
@@ -1442,7 +1439,7 @@ function ProjectDetailsPage() {
                                                                                     <strong className="text-xs font-bold text-gray-800 dark:text-gray-200">
                                                                                         {comment.author?.name || 'Team member'}
                                                                                     </strong>
-                                                                                    <span className="text-[11px] text-gray-400">
+                                                                                    <span className="flex text-[11px] text-gray-400">
                                                                                         {new Date(comment.createdAt).toLocaleString()}
                                                                                     </span>
                                                                                 </div>
@@ -1477,6 +1474,17 @@ function ProjectDetailsPage() {
                                                                                     <>
                                                                                         <p className="mt-1.5 text-xs leading-relaxed text-gray-700 dark:text-gray-300 wrap-break-word">
                                                                                             {comment.content}
+
+                                                                                            {comments.map((comment) => (
+                                                                                                <div key={comment.id}>
+                                                                                                    <CommentReactions
+                                                                                                        commentId={comment.id}
+                                                                                                        likes={comment.likes}
+                                                                                                        dislikes={comment.dislikes}
+                                                                                                        userReaction={comment.userReaction}
+                                                                                                    />
+                                                                                                </div>
+                                                                                            ))}
                                                                                         </p>
 
                                                                                         {isAuthor && (
@@ -1519,9 +1527,9 @@ function ProjectDetailsPage() {
                                                             value={commentContent}
                                                             onChange={e => setCommentContent(e.target.value)}
                                                             placeholder="Write a comment..."
-                                                            maxLength={2000}
+                                                            maxLength={200}
                                                             required
-                                                            rows={2}
+                                                            rows={1}
                                                             className='auth-input'
                                                         />
                                                         <div>

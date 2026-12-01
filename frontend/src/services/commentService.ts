@@ -1,4 +1,5 @@
 import api from './api';
+import type { ReactionType, CommentReactionSummary } from '../types/commentReaction'
 
 export interface TaskComment {
   id: string;
@@ -11,6 +12,9 @@ export interface TaskComment {
     name: string;
     email: string;
   };
+  likes: number;
+  dislikes: number;
+  userReaction: 'LIKE' | 'DISLIKE' | null;
 }
 
 export const getTaskComments = async (
@@ -59,4 +63,16 @@ export const deleteTaskComment = async (
   await api.delete(
     `/projects/${projectId}/tasks/${taskId}/comments/${commentId}`
   );
+};
+
+export const reactToComment = async (
+  commentId: string,
+  type: ReactionType
+): Promise<CommentReactionSummary> => {
+  const response = await api.post(
+    `/comments/${commentId}/reaction`,
+    { type }
+  );
+
+  return response.data.reaction;
 };

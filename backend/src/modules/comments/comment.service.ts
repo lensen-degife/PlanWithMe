@@ -1,6 +1,14 @@
 import { prisma } from "../../config/prisma";
 import { AppError } from '../../utils/AppError'
 import { createAuditLog } from '../audit_logs/audit-log.service'
+import { ReactionType } from '../../generated/prisma/client';
+
+interface ToggleReactionInput {
+    commentId: string;
+    userId: string;
+    type: ReactionType;
+}
+
 
 export const createComment = async (
     projectId: string,
@@ -100,16 +108,35 @@ export const getComments = async (projectId: string, taskId: string, userId: str
                 select: {
                     id: true,
                     name: true,
-                    email: true
+                    email: true,
+                },
+            },
+
+            reactions: {
+                select: {
+                    userId: true,
+                    type: true,
                 }
             }
+
         },
         orderBy: {
             createdAt: "asc"
         }
 
+    });
+    const result = comments.map((comment) => {
+        const { reactions, ...commentsData } = comment;
+
+        return {
+            ...commentsData,
+            likes: reactions.filter(r => r.type === 'LIKE').length,
+            dislikes: reactions.filter(r => r.type === 'DISLIKE').length,
+            userReaction:
+                reactions.find(r => r.userId === userId)?.type ?? null
+        };
     })
-    return { comments };
+    return { comments: result };
 }
 
 export const updateComment = async (
@@ -250,3 +277,76 @@ export const deleteComment = async (
 };
 
 
+export const toggleCommentReaction = async ({
+    commentId,
+    userId,
+    type
+}: ToggleReactionInput) => {
+    return prisma.$transaction(async (tx) => {
+        // Check whether this user already reacted
+        const existingReaction = await tx.commentReaction.findUnique({
+            where: {
+                userId_commentId: {
+                    userId,
+                    commentId
+                }
+            }
+        });
+
+        // Same reaction clicked: remove it
+        if (existingReaction?.type === type) {
+            await tx.commentReaction.delete({
+                where: {
+                    id: existingReaction.id
+                }
+            });
+        }
+
+        // Different reaction clicked: update it
+        else if (existingReaction) {
+            await tx.commentReaction.update({
+                where: {
+                    id: existingReaction.id
+                },
+                data: { type }
+            });
+        }
+
+        // No previous reaction: create one
+        else {
+            await tx.commentReaction.create({
+                data: {
+                    userId,
+                    commentId,
+                    type
+                }
+            });
+        }
+
+        // Return updated counts and current user's reaction
+        const [likes, dislikes, userReaction] = await Promise.all([
+            tx.commentReaction.count({
+                where: { commentId, type: 'LIKE' }
+            }),
+            tx.commentReaction.count({
+                where: { commentId, type: 'DISLIKE' }
+            }),
+            tx.commentReaction.findUnique({
+                where: {
+                    userId_commentId: {
+                        userId,
+                        commentId
+                    }
+                },
+                select: { type: true }
+            })
+        ]);
+
+        return {
+            commentId,
+            likes,
+            dislikes,
+            userReaction: userReaction?.type ?? null
+        };
+    });
+};
