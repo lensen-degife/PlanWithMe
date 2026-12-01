@@ -66,7 +66,7 @@ function CommentReactions({
             : 'text-gray-500 hover:text-red-600'
             }`}
         >
-          <ThumbsDown />
+          <ThumbsDown size={12}/>
           <span>{dislikeCount}</span>
         </button>
       </div>
