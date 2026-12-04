@@ -139,6 +139,43 @@ export const getProjectMembers = async (
     return { members };
 };
 
+export const searchAvailableProjectMembers = async (
+    projectId: string,
+    requesterId: string,
+    query: string
+) => {
+    const project = await prisma.project.findUnique({ where: { id: projectId } });
+    if (!project) throw new AppError("PROJECT_NOT_FOUND", 404);
+
+    const requesterMembership = await prisma.projectMember.findUnique({
+        where: { userId_projectId: { userId: requesterId, projectId } },
+    });
+    if (!requesterMembership) throw new AppError("NOT_PROJECT_MEMBER", 403);
+    if (requesterMembership.role !== "OWNER" && requesterMembership.role !== "ADMIN") {
+        throw new AppError("INSUFFICIENT_PERMISSION", 403);
+    }
+
+    const term = query.trim();
+    if (term.length < 2) return { users: [] };
+
+    const users = await prisma.user.findMany({
+        where: {
+            AND: [
+                { memberships: { none: { projectId } } },
+                { OR: [
+                    { name: { contains: term, mode: "insensitive" } },
+                    { email: { contains: term, mode: "insensitive" } },
+                ] },
+            ],
+        },
+        select: { id: true, name: true, email: true },
+        orderBy: { name: "asc" },
+        take: 10,
+    });
+
+    return { users };
+};
+
 export const updateProjectMemberRole = async (
     projectId: string,
     requesterId: string,

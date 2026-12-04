@@ -1,6 +1,6 @@
 import { addMemberSchema, updateMemberRoleSchema } from './members.validation';
 import { Request, Response, NextFunction } from 'express';
-import { addProjectMember, getProjectMembers, updateProjectMemberRole, removeProjectMember } from './members.service'
+import { addProjectMember, getProjectMembers, searchAvailableProjectMembers, updateProjectMemberRole, removeProjectMember } from './members.service'
 import { AppError } from '../../utils/AppError'
 
 export const addProjectMemberController = async (
@@ -41,6 +41,27 @@ export const getProjectMembersController = async (
       success: true,
       message: "Project members retrieved successfully",
       data: result.members,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const searchAvailableProjectMembersController = async (
+  req: Request<{ projectId: string }, unknown, unknown, { q?: string }>,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const result = await searchAvailableProjectMembers(
+      req.params.projectId,
+      req.user!.userId,
+      req.query.q || ''
+    );
+    return res.status(200).json({
+      success: true,
+      message: "Available project members retrieved successfully",
+      data: result.users,
     });
   } catch (error) {
     next(error);

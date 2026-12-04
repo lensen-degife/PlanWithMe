@@ -5,6 +5,22 @@ import type {
     ProjectRole
 } from '../types/projectMember';
 
+export interface AvailableProjectUser {
+    id: string;
+    name: string;
+    email: string;
+}
+
+export const searchAvailableProjectMembers = async (
+    projectId: string,
+    query: string
+): Promise<AvailableProjectUser[]> => {
+    const response = await api.get(`/projects/${projectId}/members/available`, {
+        params: { q: query },
+    });
+    return response.data.data;
+};
+
 export const getProjectMembers = async (
     projectId: string
 ): Promise<ProjectMember[]> => {

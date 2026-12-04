@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { loginUser } from '../services/authService'
+import { loginUser, setStoredUser } from '../services/authService'
 import { useNavigate, Link } from 'react-router-dom'
 import { EyeOff, Eye } from 'lucide-react'
 import { BrandingPanel } from '../components/BrandingPanel';
@@ -27,6 +27,9 @@ function LoginPage() {
                 throw new Error('Access token was not returned')
             }
             sessionStorage.setItem('accessToken', token)
+            if (payload.user) {
+                setStoredUser(payload.user)
+            }
             navigate('/dashboard')
 
 

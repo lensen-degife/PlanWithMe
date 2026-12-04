@@ -10,12 +10,14 @@ import {
 } from '../services/taskService'
 import {
     getProjectMembers,
+    searchAvailableProjectMembers,
     addProjectMember,
     updateMemberRole,
     removeProjectMember
 } from '../services/memberService'
 import type { Project } from '../types/project'
 import type { ProjectMember, ProjectRole } from '../types/projectMember'
+import type { AvailableProjectUser } from '../services/memberService'
 import {
     getTaskComments,
     createTaskComment,
@@ -25,10 +27,10 @@ import {
 } from '../services/commentService'
 import { HeaderNav } from '../components/HeaderNav'
 import { AppSidebar } from '../components/AppSidebar'
-import { getStoredUser } from '../services/authService'
+import { getCurrentUser, getStoredUser, setStoredUser } from '../services/authService'
 import axios from 'axios'
 
-import { Loader2, MessageSquare } from 'lucide-react'
+import { Loader2, MessageSquare, Trash2, SquarePen } from 'lucide-react'
 
 import CommentReactions from '../components/CommentReactions'
 
@@ -38,7 +40,7 @@ function ProjectDetailsPage() {
     const { projectId } = useParams<{ projectId: string }>()
     const navigate = useNavigate()
 
-    const currentUser = getStoredUser()
+    const [currentUser, setCurrentUser] = useState(getStoredUser)
 
     const [activeTab, setActiveTab] = useState<Tab>('overview')
     const [project, setProject] = useState<Project | null>(null)
@@ -70,11 +72,15 @@ function ProjectDetailsPage() {
     // Member management state
     const [newMemberEmail, setNewMemberEmail] = useState('')
     const [addingMember, setAddingMember] = useState(false)
+    const [availableUsers, setAvailableUsers] = useState<AvailableProjectUser[]>([])
+    const [selectedAvailableUser, setSelectedAvailableUser] = useState<AvailableProjectUser | null>(null)
+    const [searchingAvailableUsers, setSearchingAvailableUsers] = useState(false)
     const [memberSearch, setMemberSearch] = useState('')
     const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null)
     const [transferringOwnershipTo, setTransferringOwnershipTo] = useState<string | null>(null)
 
     const [loading, setLoading] = useState(true)
+    const [loadingMembers, setLoadingMembers] = useState(false)
     const [loadingTasks, setLoadingTasks] = useState(false)
     const [error, setError] = useState('')
     const [message, setMessage] = useState('')
@@ -125,6 +131,26 @@ function ProjectDetailsPage() {
     const buttonClass =
         'rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50'
 
+    // Older sessions may have a token but no cached user profile.
+    useEffect(() => {
+        if (currentUser) return
+
+        let isMounted = true
+        getCurrentUser()
+            .then(user => {
+                if (!isMounted) return
+                setStoredUser(user)
+                setCurrentUser(user)
+            })
+            .catch(() => {
+                // The protected route and API request handle expired sessions.
+            })
+
+        return () => {
+            isMounted = false
+        }
+    }, [currentUser])
+
     // Determine user RBAC
     const currentUserRole: ProjectRole = useMemo(() => {
         if (!currentUser) return 'MEMBER'
@@ -137,6 +163,38 @@ function ProjectDetailsPage() {
 
     const isOwner = currentUserRole === 'OWNER'
     const canManageTasks = isOwner || currentUserRole === 'ADMIN'
+
+    useEffect(() => {
+        const query = newMemberEmail.trim()
+        if (!projectId || !canManageTasks || query.length < 2 || selectedAvailableUser?.email === query) {
+            setAvailableUsers([])
+            setSearchingAvailableUsers(false)
+            return
+        }
+
+        let isCurrentSearch = true
+        const timeout = window.setTimeout(async () => {
+            try {
+                setSearchingAvailableUsers(true)
+                const results = await searchAvailableProjectMembers(projectId, query)
+                if (isCurrentSearch) setAvailableUsers(results)
+            } catch (err) {
+                if (isCurrentSearch) {
+                    setAvailableUsers([])
+                    if (axios.isAxiosError(err)) {
+                        setError(err.response?.data?.message || 'Could not search available users.')
+                    }
+                }
+            } finally {
+                if (isCurrentSearch) setSearchingAvailableUsers(false)
+            }
+        }, 300)
+
+        return () => {
+            isCurrentSearch = false
+            window.clearTimeout(timeout)
+        }
+    }, [projectId, newMemberEmail, canManageTasks, selectedAvailableUser])
 
     // Load project and members
     useEffect(() => {
@@ -152,12 +210,10 @@ function ProjectDetailsPage() {
                 setEditProjectName(projectData.name)
                 setEditProjectDescription(projectData.description || '')
 
-                if (projectData.members && projectData.members.length > 0) {
-                    setMembers(projectData.members)
-                } else {
-                    const memberData = await getProjectMembers(projectId)
-                    setMembers(memberData)
-                }
+                // Always use the members endpoint as the source of truth; the
+                // project response may omit or contain a partial member list.
+                setLoadingMembers(true)
+                setMembers(await getProjectMembers(projectId))
             } catch (err: unknown) {
                 console.error(err)
                 if (axios.isAxiosError(err)) {
@@ -166,6 +222,7 @@ function ProjectDetailsPage() {
                     setError('Failed to load project details.')
                 }
             } finally {
+                setLoadingMembers(false)
                 setLoading(false)
             }
         }
@@ -467,8 +524,12 @@ function ProjectDetailsPage() {
             setAddingMember(true)
             const newMember = await addProjectMember(projectId, newMemberEmail.trim())
 
-            setMembers(prev => [...prev, newMember])
+            setMembers(prev => prev.some(member => member.userId === newMember.userId)
+                ? prev.map(member => member.userId === newMember.userId ? newMember : member)
+                : [...prev, newMember])
             setNewMemberEmail('')
+            setSelectedAvailableUser(null)
+            setAvailableUsers([])
             setMessage('Member added successfully.')
             setError('')
         } catch (err: unknown) {
@@ -485,7 +546,7 @@ function ProjectDetailsPage() {
 
     // Member Actions: Role Change
     const handleRoleChange = async (member: ProjectMember, role: ProjectRole) => {
-        if (!projectId || role === member.role || role === 'OWNER' || updatingMemberId) return
+        if (!projectId || !isOwner || role === member.role || role === 'OWNER' || updatingMemberId) return
 
         try {
             setUpdatingMemberId(member.userId)
@@ -509,7 +570,8 @@ function ProjectDetailsPage() {
 
     // Member Actions: Remove Member
     const handleRemoveMember = async (memberId: string) => {
-        if (!projectId || updatingMemberId || !window.confirm('Are you sure you want to remove this member from the project?')) return
+        const mayRemove = isOwner || (currentUserRole === 'ADMIN' && members.some(item => item.userId === memberId && item.role === 'MEMBER'))
+        if (!projectId || !mayRemove || updatingMemberId || !window.confirm('Are you sure you want to remove this member from the project?')) return
 
         try {
             setUpdatingMemberId(memberId)
@@ -539,12 +601,7 @@ function ProjectDetailsPage() {
             await transferProjectOwnership(projectId, member.userId)
             const refreshedProject = await getProjectById(projectId)
             setProject(refreshedProject)
-            if (refreshedProject.members && refreshedProject.members.length > 0) {
-                setMembers(refreshedProject.members)
-            } else {
-                const memberData = await getProjectMembers(projectId)
-                setMembers(memberData)
-            }
+            setMembers(await getProjectMembers(projectId))
             setMessage(`Project ownership transferred to ${member.user.name}.`)
             setError('')
         } catch (err: unknown) {
@@ -650,8 +707,8 @@ function ProjectDetailsPage() {
         if (!query) return members
         return members.filter(
             m =>
-                m.user.name.toLowerCase().includes(query) ||
-                m.user.email.toLowerCase().includes(query) ||
+                (m.user?.name || '').toLowerCase().includes(query) ||
+                (m.user?.email || '').toLowerCase().includes(query) ||
                 m.role.toLowerCase().includes(query)
         )
     }, [members, memberSearch])
@@ -725,11 +782,11 @@ function ProjectDetailsPage() {
                                     </p>
                                 </div>
 
-                                <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
+                                <div className="flex items-center gap-2 sm:gap-3">
                                     <button
                                         type="button"
                                         onClick={() => navigate('/projects')}
-                                        className="rounded-full bg-[#99alaf] dark:border-gray-800 shadow px-4 py-2 text-sm text-[#071030]"
+                                        className="rounded-full w-70 bg-[#99alaf] dark:border-gray-800 shadow px-4 py-2 text-sm text-[#071030]"
                                     >
                                         ← All Projects
                                     </button>
@@ -743,9 +800,9 @@ function ProjectDetailsPage() {
                                                 setEditProjectError('')
                                                 setShowEditProjectModal(true)
                                             }}
-                                            className="rounded-xl border border-gray-200 bg-white px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 transition"
+                                            className="main_btn flex gap-2 align-center justify-center"
                                         >
-                                            ✎ Edit Project
+                                            <SquarePen/> Edit Project
                                         </button>
                                     )}
 
@@ -753,9 +810,9 @@ function ProjectDetailsPage() {
                                         <button
                                             type="button"
                                             onClick={() => setShowDeleteProjectModal(true)}
-                                            className="rounded-xl border border-red-200 bg-[#d50d0d] px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold text-red-600 hover:bg-red-100 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-400 dark:hover:bg-red-900/40 transition"
+                                            className="sub_btn"
                                         >
-                                            🗑 Delete Project
+                                            <Trash2 /> Delete Project
                                         </button>
                                     )}
                                 </div>
@@ -1600,32 +1657,74 @@ function ProjectDetailsPage() {
                                             )}
                                         </section>
                                     )}
+                                    {!canManageTasks && (
+                                        <p className="rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-500 dark:bg-gray-800/60 dark:text-gray-400">
+                                            Only project owners and admins can add members. Contact a project admin if you need someone invited.
+                                        </p>
+                                    )}
                                 </div>
                             )}
 
                             {/* MEMBERS TAB */}
                             {activeTab === 'members' && (
                                 <div className="space-y-6">
+
                                     {canManageTasks && (
                                         <section className="rounded-2xl p-6 shadow-md dark:border-gray-800 dark:bg-gray-900">
                                             <h2 className="mb-4 font-bold text-gray-900 dark:text-white">
                                                 Add a Team Member
                                             </h2>
-
                                             <form onSubmit={handleAddMember} className="flex flex-col gap-3 sm:flex-row">
-                                                <input
-                                                    type="email"
-                                                    value={newMemberEmail}
-                                                    onChange={e => setNewMemberEmail(e.target.value)}
-                                                    placeholder="Enter team member's email address..."
-                                                    required
-                                                    className={inputClass}
-                                                />
+                                                <div className="relative flex-1">
+                                                    <input
+                                                        type="email"
+                                                        value={newMemberEmail}
+                                                        onChange={e => {
+                                                            setNewMemberEmail(e.target.value)
+                                                            setSelectedAvailableUser(null)
+                                                            setAvailableUsers([])
+                                                        }}
+                                                        placeholder="Search by name or email..."
+                                                        required
+                                                        autoComplete="off"
+                                                        className='auth-input w-full'
+                                                        aria-label="Search users to add to this project"
+                                                        aria-autocomplete="list"
+                                                        aria-expanded={availableUsers.length > 0}
+                                                    />
+                                                    {(availableUsers.length > 0 || searchingAvailableUsers || newMemberEmail.trim().length >= 2) && !selectedAvailableUser && (
+                                                        <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-900" role="listbox">
+                                                            {searchingAvailableUsers && (
+                                                                <p className="px-3 py-2 text-sm text-gray-500" role="status">Searching users…</p>
+                                                            )}
+                                                            {!searchingAvailableUsers && availableUsers.length === 0 && (
+                                                                <p className="px-3 py-2 text-sm text-gray-500">No available users found.</p>
+                                                            )}
+                                                            {availableUsers.map(user => (
+                                                                <button
+                                                                    key={user.id}
+                                                                    type="button"
+                                                                    role="option"
+                                                                    aria-selected={false}
+                                                                    onClick={() => {
+                                                                        setNewMemberEmail(user.email)
+                                                                        setSelectedAvailableUser(user)
+                                                                        setAvailableUsers([])
+                                                                    }}
+                                                                    className="flex w-full flex-col rounded-lg px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                                                                >
+                                                                    <span className="text-sm font-medium text-gray-900 dark:text-white">{user.name}</span>
+                                                                    <span className="text-xs text-gray-500 dark:text-gray-400">{user.email}</span>
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </div>
 
                                                 <button
                                                     type="submit"
                                                     disabled={addingMember || !newMemberEmail.trim()}
-                                                    className="shrink-0 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 transition"
+                                                    className="main_btn max-w-80"
                                                 >
                                                     {addingMember ? 'Adding...' : '+ Add Member'}
                                                 </button>
@@ -1649,12 +1748,17 @@ function ProjectDetailsPage() {
                                                 value={memberSearch}
                                                 onChange={e => setMemberSearch(e.target.value)}
                                                 placeholder="Search members by name, email, or role..."
-                                                className="w-full sm:w-72 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:ring-blue-500/20"
+                                                className="auth-input max-w-100"
                                             />
                                         </div>
 
                                         <div className="divide-y divide-gray-100 dark:divide-gray-800">
-                                            {filteredMembers.map(member => {
+                                            {loadingMembers ? (
+                                                <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-500 dark:text-gray-400" role="status">
+                                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                                    Loading project members…
+                                                </div>
+                                            ) : filteredMembers.map(member => {
                                                 const isCurrentMember = member.userId === currentUser?.id
                                                 const isMemberBusy =
                                                     updatingMemberId === member.userId ||
@@ -1677,13 +1781,13 @@ function ProjectDetailsPage() {
                                                     >
                                                         <div className="flex items-center gap-3 min-w-0">
                                                             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md font-bold text-[#637ef6] dark:bg-blue-950/50 dark:text-blue-400">
-                                                                {member.user.name.charAt(0).toUpperCase()}
+                                                                {(member.user?.name || member.user?.email || '?').charAt(0).toUpperCase()}
                                                             </div>
 
                                                             <div className="min-w-0">
                                                                 <div className="flex items-center gap-2">
                                                                     <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-200">
-                                                                        {member.user.name}
+                                                                        {member.user?.name || 'Unknown user'}
                                                                     </p>
                                                                     {isCurrentMember && (
                                                                         <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-950/50 dark:text-blue-300">
@@ -1692,7 +1796,7 @@ function ProjectDetailsPage() {
                                                                     )}
                                                                 </div>
                                                                 <p className="truncate text-xs text-gray-400">
-                                                                    {member.user.email}
+                                                                    {member.user?.email || 'No email available'}
                                                                     {member.joinedAt && ` • Joined ${new Date(member.joinedAt).toLocaleDateString()}`}
                                                                 </p>
                                                             </div>
@@ -1746,7 +1850,7 @@ function ProjectDetailsPage() {
                                                 )
                                             })}
 
-                                            {filteredMembers.length === 0 && (
+                                            {!loadingMembers && filteredMembers.length === 0 && (
                                                 <p className="py-6 text-center text-xs text-gray-400">
                                                     {members.length === 0
                                                         ? 'No project members found.'
