@@ -85,6 +85,17 @@ function ProjectDetailsPage() {
     const [error, setError] = useState('')
     const [message, setMessage] = useState('')
 
+    useEffect(() => {
+        if (!message && !error) return
+
+        const timeout = window.setTimeout(() => {
+            setMessage('')
+            setError('')
+        }, 5000)
+
+        return () => window.clearTimeout(timeout)
+    }, [message, error])
+
     // Task editing state
     const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
     const [savingTask, setSavingTask] = useState(false)
@@ -802,7 +813,7 @@ function ProjectDetailsPage() {
                                             }}
                                             className="main_btn flex gap-2 align-center justify-center"
                                         >
-                                            <SquarePen/> Edit Project
+                                            <SquarePen /> Edit Project
                                         </button>
                                     )}
 
@@ -820,10 +831,14 @@ function ProjectDetailsPage() {
 
                             {/* ALERTS */}
                             {message && (
-                                <div className="absolute right-6  items-center justify-between rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-900/50 dark:bg-green-950/40 dark:text-green-300">
-
+                                <div className="fixed right-10 bottom-20 z-50 flex items-center justify-center gap-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 shadow-lg animate-slide-in-right dark:border-green-900/50 dark:bg-green-950/90 dark:text-green-300">
                                     <span>{message}</span>
-                                    <button type="button" onClick={() => setMessage('')} className="font-bold">
+                                    <button
+                                        type="button"
+                                        onClick={() => setMessage('')}
+                                        className="font-bold hover:opacity-75"
+                                        aria-label="Close notification"
+                                    >
                                         ✕
                                     </button>
                                 </div>

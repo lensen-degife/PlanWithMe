@@ -65,28 +65,29 @@ html.dark body {
 .error-message {
   color: #dc2626;
 }
-.sub_body{
+
+.sub_body {
   @apply min-h-screen flex items-center justify-center p-3 sm:p-6 md:p-8
 }
-.sub_sub_body{
-  @apply w-full max-w-7xl bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-0 lg:min-h-162.5 
+
+.sub_sub_body {
+  @apply w-full max-w-7xl bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-2 gap-4 min-h-0 lg:min-h-162.5
 }
+
 .title {
   @apply text-2xl sm:text-3xl font-bold text-[#001568]
 }
 
-.title_sub{
+.title_sub {
   @apply mt-1.5 sm:mt-2 text-xs sm:text-sm text-[#929292de]
 }
+
 .auth-input {
-    @apply w-full rounded-lg border-b border-gray-300
-    px-3.5 sm:px-4 py-2.5 sm:py-3 pr-12
-    text-sm outline-none transition
-    focus:border-b-[#0a184399] focus:border-b-2
+  @apply w-full rounded-lg border-b border-gray-300 px-3.5 sm:px-4 py-2.5 sm:py-3 pr-12 text-sm outline-none transition focus:border-b-[#0a184399] focus:border-b-2
 }
 
 
-.field{
+.field {
   @apply block text-xs sm:text-sm font-medium text-[#071030d6] mb-1.5 sm:mb-2
 }
 
@@ -95,20 +96,39 @@ html.dark body {
 }
 
 
-.toggle{
+.toggle {
   @apply absolute right-3.5 top-1/2 -translate-y-1/2 text-xs sm:text-sm text-gray-500 hover:text-gray-800 p-1
 }
 
-.forgot{
+.forgot {
   @apply text-xs text-[#929292de] hover:text-[#071030] transition
 }
+
 .error {
   @apply rounded-lg bg-red-50 p-3 text-xs sm:text-sm text-red-600
 }
 
-.main_btn{
+.main_btn {
   @apply w-full rounded-lg bg-[#071030] py-2.5 sm:py-3 text-sm font-semibold text-[#f4f2f2] transition hover:bg-[#071030d2] disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.99]
 }
-.sub_btn{
+
+.sub_btn {
   @apply flex w-full items-center justify-center rounded-lg border border-[#071030] bg-[#f4f2f2] py-2.5 sm:py-3 text-sm font-semibold text-[#071030] transition hover:bg-gray-50 hover:border-gray-400
+}
+
+
+@keyframes slide-in-right {
+  0% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
