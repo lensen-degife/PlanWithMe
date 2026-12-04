@@ -72,7 +72,7 @@ export const reactToComment = async (
   type: ReactionType
 ): Promise<CommentReactionSummary> => {
   const response = await api.post(
-    `projects/${projectId}/tasks/${taskId}/comments/${commentId}/reaction `,
+    `/projects/${projectId}/tasks/${taskId}/comments/${commentId}/reaction`,
     { type }
   );
   return response.data.reaction;

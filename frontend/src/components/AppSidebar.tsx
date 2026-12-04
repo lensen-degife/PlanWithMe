@@ -32,8 +32,8 @@ export function AppSidebar() {
                 <nav className="space-y-2 flex-1">
                     <Link
                         to="/dashboard"
-                        className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${isDashboardActive
-                            ? 'bg-linear-to-r from-[#16222b] to-[#0f54a2] text-white shadow-sm'
+                        className={`flex items-center gap-3 text-[#071030] rounded-xl px-4 py-3 text-md font-bold transition ${isDashboardActive
+                            ? 'bg-[#c2c6dc]'
                             : 'text-gray-300 hover:bg-white/10 hover:text-white'
                             }`}
                     >
@@ -43,8 +43,8 @@ export function AppSidebar() {
 
                     <Link
                         to="/projects"
-                        className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${isProjectsActive
-                            ? 'bg-linear-to-r from-[#16222b] to-[#0f54a2] text-white shadow-sm'
+                        className={`flex items-center text-[#071030] gap-3 rounded-xl px-4 py-3 text-md font-bold transition ${isProjectsActive
+                            ? 'bg-[#c2c6dc]'
                             : 'text-gray-300 hover:bg-white/10 hover:text-white'
                             }`}
                     >

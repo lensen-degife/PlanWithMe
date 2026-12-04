@@ -1,6 +1,6 @@
 import { useEffect, useState, useMemo } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { getProjectById, updateProject, deleteProject } from '../services/projectService'
+import { getProjectById, updateProject, deleteProject, transferProjectOwnership } from '../services/projectService'
 import { type TaskPagination, type Task, type TaskStatus, type TaskPriority } from '../types/task'
 import {
     getProjectTasks,
@@ -67,9 +67,12 @@ function ProjectDetailsPage() {
     const [dueDate, setDueDate] = useState<string>('')
     const [creatingTask, setCreatingTask] = useState(false)
 
-    // Member addition state
+    // Member management state
     const [newMemberEmail, setNewMemberEmail] = useState('')
     const [addingMember, setAddingMember] = useState(false)
+    const [memberSearch, setMemberSearch] = useState('')
+    const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null)
+    const [transferringOwnershipTo, setTransferringOwnershipTo] = useState<string | null>(null)
 
     const [loading, setLoading] = useState(true)
     const [loadingTasks, setLoadingTasks] = useState(false)
@@ -482,9 +485,10 @@ function ProjectDetailsPage() {
 
     // Member Actions: Role Change
     const handleRoleChange = async (member: ProjectMember, role: ProjectRole) => {
-        if (!projectId) return
+        if (!projectId || role === member.role || role === 'OWNER' || updatingMemberId) return
 
         try {
+            setUpdatingMemberId(member.userId)
             const updated = await updateMemberRole(projectId, member.userId, role)
             setMembers(prev =>
                 prev.map(item => (item.userId === updated.userId ? updated : item))
@@ -498,14 +502,17 @@ function ProjectDetailsPage() {
             } else {
                 setError('Failed to update member role.')
             }
+        } finally {
+            setUpdatingMemberId(null)
         }
     }
 
     // Member Actions: Remove Member
     const handleRemoveMember = async (memberId: string) => {
-        if (!projectId || !window.confirm('Are you sure you want to remove this member from the project?')) return
+        if (!projectId || updatingMemberId || !window.confirm('Are you sure you want to remove this member from the project?')) return
 
         try {
+            setUpdatingMemberId(memberId)
             await removeProjectMember(projectId, memberId)
             setMembers(prev => prev.filter(m => m.userId !== memberId && m.id !== memberId))
             setMessage('Member removed successfully.')
@@ -517,6 +524,38 @@ function ProjectDetailsPage() {
             } else {
                 setError('Failed to remove member.')
             }
+        } finally {
+            setUpdatingMemberId(null)
+        }
+    }
+
+    // Member Actions: Transfer Ownership
+    const handleTransferOwnership = async (member: ProjectMember) => {
+        if (!projectId || !isOwner || member.role === 'OWNER' || transferringOwnershipTo) return
+        if (!window.confirm(`Transfer project ownership to ${member.user.name}? Your role will become Admin.`)) return
+
+        try {
+            setTransferringOwnershipTo(member.userId)
+            await transferProjectOwnership(projectId, member.userId)
+            const refreshedProject = await getProjectById(projectId)
+            setProject(refreshedProject)
+            if (refreshedProject.members && refreshedProject.members.length > 0) {
+                setMembers(refreshedProject.members)
+            } else {
+                const memberData = await getProjectMembers(projectId)
+                setMembers(memberData)
+            }
+            setMessage(`Project ownership transferred to ${member.user.name}.`)
+            setError('')
+        } catch (err: unknown) {
+            console.error(err)
+            if (axios.isAxiosError(err)) {
+                setError(err.response?.data?.message || 'Failed to transfer ownership.')
+            } else {
+                setError('Failed to transfer ownership.')
+            }
+        } finally {
+            setTransferringOwnershipTo(null)
         }
     }
 
@@ -605,6 +644,17 @@ function ProjectDetailsPage() {
                 (t.description || '').toLowerCase().includes(query)
         )
     }, [tasks, taskSearch])
+
+    const filteredMembers = useMemo(() => {
+        const query = memberSearch.trim().toLowerCase()
+        if (!query) return members
+        return members.filter(
+            m =>
+                m.user.name.toLowerCase().includes(query) ||
+                m.user.email.toLowerCase().includes(query) ||
+                m.role.toLowerCase().includes(query)
+        )
+    }, [members, memberSearch])
 
     // Derived statistics
     const completedTasks = tasks.filter(t => t.status === 'DONE').length
@@ -1474,20 +1524,16 @@ function ProjectDetailsPage() {
                                                                                     <>
                                                                                         <p className="mt-1.5 text-xs leading-relaxed text-gray-700 dark:text-gray-300 wrap-break-word">
                                                                                             {comment.content}
-
-                                                                                            {comments.map((comment) => (
-                                                                                                <div key={comment.id}>
-                                                                                                    <CommentReactions
-                                                                                                        projectId={projectId!}
-                                                                                                        taskId={selectedTask!.id}
-                                                                                                        commentId={comment.id}
-                                                                                                        likes={comment.likes}
-                                                                                                        dislikes={comment.dislikes}
-                                                                                                        userReaction={comment.userReaction}
-                                                                                                    />
-                                                                                                </div>
-                                                                                            ))}
                                                                                         </p>
+
+                                                                                        <CommentReactions
+                                                                                            projectId={projectId!}
+                                                                                            taskId={selectedTask!.id}
+                                                                                            commentId={comment.id}
+                                                                                            likes={comment.likes}
+                                                                                            dislikes={comment.dislikes}
+                                                                                            userReaction={comment.userReaction}
+                                                                                        />
 
                                                                                         {isAuthor && (
                                                                                             <div className="mt-2 flex gap-3 text-xs">
@@ -1587,65 +1633,124 @@ function ProjectDetailsPage() {
                                         </section>
                                     )}
 
-                                    <section className="rounded-2xl  p-6 shadow-md dark:border-gray-800 dark:bg-gray-900">
-                                        <div className="mb-4 flex items-center justify-between">
-                                            <h2 className="font-bold text-gray-900 dark:text-white">
-                                                Project Members
-                                            </h2>
-                                            <span className="rounded-full shadow-md px-3 py-1 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                                                {members.length} members
-                                            </span>
+                                    <section className="rounded-2xl p-6 shadow-md dark:border-gray-800 dark:bg-gray-900">
+                                        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                                            <div className="flex items-center gap-3">
+                                                <h2 className="font-bold text-gray-900 dark:text-white">
+                                                    Project Members
+                                                </h2>
+                                                <span className="rounded-full shadow-md px-3 py-1 text-xs font-semibold text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                                    {members.length} {members.length === 1 ? 'member' : 'members'}
+                                                </span>
+                                            </div>
+
+                                            <input
+                                                type="search"
+                                                value={memberSearch}
+                                                onChange={e => setMemberSearch(e.target.value)}
+                                                placeholder="Search members by name, email, or role..."
+                                                className="w-full sm:w-72 rounded-xl border border-gray-200 bg-white px-3.5 py-2 text-xs outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:ring-blue-500/20"
+                                            />
                                         </div>
 
                                         <div className="divide-y divide-gray-100 dark:divide-gray-800">
-                                            {members.map(member => (
-                                                <div
-                                                    key={member.id}
-                                                    className="flex flex-wrap items-center justify-between gap-4 py-4"
-                                                >
-                                                    <div className="flex items-center gap-3">
-                                                        <div className="flex h-11 w-11 items-center justify-center rounded-full shadow-md font-bold text-[#637ef6] dark:bg-blue-950/50 dark:text-blue-400">
-                                                            {member.user.name.charAt(0).toUpperCase()}
+                                            {filteredMembers.map(member => {
+                                                const isCurrentMember = member.userId === currentUser?.id
+                                                const isMemberBusy =
+                                                    updatingMemberId === member.userId ||
+                                                    transferringOwnershipTo === member.userId
+                                                const canChangeRole = isOwner && member.role !== 'OWNER'
+                                                const canRemoveMember =
+                                                    member.role !== 'OWNER' &&
+                                                    (isOwner || (currentUserRole === 'ADMIN' && member.role === 'MEMBER'))
+                                                const roleBadgeClass =
+                                                    member.role === 'OWNER'
+                                                        ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300'
+                                                        : member.role === 'ADMIN'
+                                                            ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
+                                                            : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+
+                                                return (
+                                                    <div
+                                                        key={member.id}
+                                                        className="flex flex-wrap items-center justify-between gap-4 py-4"
+                                                    >
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md font-bold text-[#637ef6] dark:bg-blue-950/50 dark:text-blue-400">
+                                                                {member.user.name.charAt(0).toUpperCase()}
+                                                            </div>
+
+                                                            <div className="min-w-0">
+                                                                <div className="flex items-center gap-2">
+                                                                    <p className="truncate text-sm font-semibold text-gray-800 dark:text-gray-200">
+                                                                        {member.user.name}
+                                                                    </p>
+                                                                    {isCurrentMember && (
+                                                                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-600 dark:bg-blue-950/50 dark:text-blue-300">
+                                                                            You
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <p className="truncate text-xs text-gray-400">
+                                                                    {member.user.email}
+                                                                    {member.joinedAt && ` • Joined ${new Date(member.joinedAt).toLocaleDateString()}`}
+                                                                </p>
+                                                            </div>
                                                         </div>
 
-                                                        <div>
-                                                            <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                                                                {member.user.name}
-                                                            </p>
-                                                            <p className="text-xs text-gray-400">
-                                                                {member.user.email}
-                                                            </p>
+                                                        <div className="flex flex-wrap items-center gap-2.5">
+                                                            {canChangeRole ? (
+                                                                <select
+                                                                    value={member.role}
+                                                                    disabled={isMemberBusy || transferringOwnershipTo !== null}
+                                                                    aria-label={`Role for ${member.user.name}`}
+                                                                    onChange={e => handleRoleChange(member, e.target.value as ProjectRole)}
+                                                                    className="rounded-xl shadow-md px-3 py-2 text-xs font-semibold outline-none focus:border-blue-500 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                                                                >
+                                                                    <option value="ADMIN">Admin</option>
+                                                                    <option value="MEMBER">Member</option>
+                                                                </select>
+                                                            ) : (
+                                                                <span className={`rounded-full px-3 py-1 text-xs font-semibold ${roleBadgeClass}`}>
+                                                                    {member.role === 'OWNER'
+                                                                        ? 'Owner'
+                                                                        : member.role === 'ADMIN'
+                                                                            ? 'Admin'
+                                                                            : 'Member'}
+                                                                </span>
+                                                            )}
+
+                                                            {isOwner && member.role !== 'OWNER' && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isMemberBusy || transferringOwnershipTo !== null}
+                                                                    onClick={() => handleTransferOwnership(member)}
+                                                                    className="rounded-xl border border-purple-200 px-3 py-2 text-xs font-semibold text-purple-700 hover:bg-purple-50 disabled:opacity-50 dark:border-purple-900/40 dark:text-purple-300 dark:hover:bg-purple-950/40 transition"
+                                                                >
+                                                                    {transferringOwnershipTo === member.userId ? 'Transferring...' : 'Make Owner'}
+                                                                </button>
+                                                            )}
+
+                                                            {canRemoveMember && (
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={isMemberBusy || transferringOwnershipTo !== null}
+                                                                    onClick={() => handleRemoveMember(member.userId)}
+                                                                    className="rounded-xl border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-950/40 transition"
+                                                                >
+                                                                    {updatingMemberId === member.userId ? 'Updating...' : 'Remove'}
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     </div>
+                                                )
+                                            })}
 
-                                                    <div className="flex items-center gap-3">
-                                                        <select
-                                                            value={member.role}
-                                                            disabled={member.role === 'OWNER' || !isOwner}
-                                                            onChange={e => handleRoleChange(member, e.target.value as ProjectRole)}
-                                                            className="rounded-xl shadow-md px-3 py-2 text-xs font-semibold outline-none focus:border-blue-500 disabled:bg-gray-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:disabled:bg-gray-800/40"
-                                                        >
-                                                            <option value="OWNER">Owner</option>
-                                                            <option value="ADMIN">Admin</option>
-                                                            <option value="MEMBER">Member</option>
-                                                        </select>
-
-                                                        {member.role !== 'OWNER' && canManageTasks && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleRemoveMember(member.userId)}
-                                                                className="rounded-xl border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-950/40 transition"
-                                                            >
-                                                                Remove
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            ))}
-
-                                            {members.length === 0 && (
+                                            {filteredMembers.length === 0 && (
                                                 <p className="py-6 text-center text-xs text-gray-400">
-                                                    No project members found.
+                                                    {members.length === 0
+                                                        ? 'No project members found.'
+                                                        : 'No members match your search.'}
                                                 </p>
                                             )}
                                         </div>

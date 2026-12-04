@@ -39,6 +39,13 @@ export const deleteProject = async (projectId: string): Promise<void> => {
   await api.delete(`/projects/${projectId}`)
 }
 
+export const transferProjectOwnership = async (
+  projectId: string,
+  newOwnerId: string
+): Promise<void> => {
+  await api.patch(`/projects/${projectId}/transfer-ownership`, { newOwnerId })
+}
+
 export const getProjectAuditLogs = async (
   projectId: string,
   page = 1,
