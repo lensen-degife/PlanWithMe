@@ -90,7 +90,7 @@ export function StatusCharts({ assignedTaskSummaries, loading, error, hasProject
                             <div className="rounded-2xl p-5 shadow-sm sm:p-6 xl:col-span-3 dark:bg-gray-900">
                                 <div className="mb-6 flex items-center gap-2">
                                     <ChartNoAxesColumnIncreasing className="h-5 w-5 text-[#637ef6] dark:text-blue-400" />
-                                    <h3 className="font-bold text-gray-900 dark:text-white">Assigned tasks by project</h3>
+                                    <h3 className="font-bold dark:text-white">Assigned tasks by project</h3>
                                 </div>
 
                                 {assignedTaskSummaries.every(project => project.total === 0) ? (
@@ -184,7 +184,7 @@ export function StatusCharts({ assignedTaskSummaries, loading, error, hasProject
                             <div className="rounded-2xl p-5 shadow-sm sm:p-6 xl:col-span-2 dark:bg-gray-900">
                                 <div className="mb-5 flex items-center gap-2">
                                     <ChartPie className="h-5 w-5 text-[#637ef6] dark:text-blue-400" />
-                                    <h3 className="font-bold text-gray-900 dark:text-white">Status breakdown</h3>
+                                    <h3 className="font-bold dark:text-white">Status breakdown</h3>
                                 </div>
 
                                 {totalAssignedTasks === 0 ? (
