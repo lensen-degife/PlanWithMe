@@ -18,6 +18,16 @@ html.dark body {
   color: #f1f5f9;
 }
 
+select option {
+  background-color: #eff3ff;
+  color: #071030;
+}
+
+html.dark select option {
+  background-color: #1f2937;
+  color: #f1f5f9;
+}
+
 .login-container {
   min-height: 100vh;
   display: flex;

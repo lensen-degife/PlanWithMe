@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useState, useMemo, type SelectHTMLAttributes } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { getProjectById, updateProject, deleteProject, transferProjectOwnership } from '../services/projectService'
 import { type TaskPagination, type Task, type TaskStatus, type TaskPriority } from '../types/task'
@@ -30,11 +30,39 @@ import { AppSidebar } from '../components/AppSidebar'
 import { getCurrentUser, getStoredUser, setStoredUser } from '../services/authService'
 import axios from 'axios'
 
-import { Loader2, MessageSquare, Trash2, SquarePen } from 'lucide-react'
+import { Loader2, MessageSquare, Trash2, SquarePen, ChevronDown } from 'lucide-react'
 
 import CommentReactions from '../components/CommentReactions'
 
 type Tab = 'overview' | 'tasks' | 'members'
+
+interface DropdownSelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+    variant?: 'compact' | 'form'
+}
+
+/** Styled select wrapper matching the app's light/dark surface palette and custom chevron. */
+function DropdownSelect({ variant = 'compact', className = '', children, ...props }: DropdownSelectProps) {
+    const baseClass =
+        variant === 'form'
+            ? 'w-full appearance-none cursor-pointer rounded-xl border border-[#d7e1f0] bg-[#eff3ff]/60 pl-4 pr-10 py-3 text-sm font-medium text-[#071030] outline-none transition hover:border-[#637ef6]/60 focus:border-[#637ef6] focus:bg-white focus:ring-2 focus:ring-[#637ef6]/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:hover:border-blue-500/60 dark:focus:border-blue-400 dark:focus:ring-blue-500/20'
+            : 'w-full appearance-none cursor-pointer rounded-xl border border-[#d7e1f0] bg-[#eff3ff] pl-3 pr-8 py-2 text-xs font-semibold text-[#071030] shadow-md outline-none transition hover:border-[#637ef6]/60 hover:bg-white focus:border-[#637ef6] focus:ring-2 focus:ring-[#637ef6]/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:hover:border-blue-500/60 dark:hover:bg-gray-700/70 dark:focus:border-blue-400 dark:focus:ring-blue-500/20'
+
+    const iconSize = variant === 'form' ? 16 : 14
+    const iconPosition = variant === 'form' ? 'right-3.5' : 'right-2.5'
+
+    return (
+        <div className={`relative ${variant === 'form' ? 'w-full' : 'inline-flex items-center'}`}>
+            <select {...props} className={`${baseClass} ${className}`.trim()}>
+                {children}
+            </select>
+            <ChevronDown
+                size={iconSize}
+                className={`pointer-events-none absolute ${iconPosition} top-1/2 -translate-y-1/2 text-[#637ef6] dark:text-blue-400`}
+                aria-hidden="true"
+            />
+        </div>
+    )
+}
 
 function ProjectDetailsPage() {
     const { projectId } = useParams<{ projectId: string }>()
@@ -131,13 +159,14 @@ function ProjectDetailsPage() {
     const [commentContent, setCommentContent] = useState('')
     const [commentsLoading, setCommentsLoading] = useState(false)
     const [submittingComment, setSubmittingComment] = useState(false)
+    const [savingCommentId, setSavingCommentId] = useState<string | null>(null)
     const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
     const [editedCommentContent, setEditedCommentContent] = useState('')
 
     const [isMinimized, setIsMinimized] = useState(false)
 
     const inputClass =
-        'w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:ring-blue-500/20'
+        'w-full rounded-xl border border-[#d7e1f0] bg-[#eff3ff]/60 px-4 py-3 text-sm text-[#071030] outline-none transition focus:border-[#637ef6] focus:bg-white focus:ring-2 focus:ring-[#637ef6]/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:border-blue-400 dark:focus:ring-blue-500/20'
 
     const buttonClass =
         'rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50'
@@ -398,6 +427,7 @@ function ProjectDetailsPage() {
             setDueDate('')
             setMessage('Task created successfully.')
             setError('')
+            setShowTaskForm(false)
             setTaskRefresh(prev => prev + 1)
         } catch (err: unknown) {
             console.error(err)
@@ -411,6 +441,25 @@ function ProjectDetailsPage() {
         }
     }
 
+    const applyTaskUpdate = (task: Task, updated: Task | undefined, fallbackFields: Partial<Task>) => {
+        const hasValidTask = Boolean(updated && typeof updated === 'object' && 'id' in updated && 'status' in updated)
+        const nextTask: Task = hasValidTask
+            ? (updated as Task)
+            : { ...task, ...fallbackFields, version: task.version + 1 }
+
+        setTasks(prev =>
+            prev.map(item => (item.id === task.id ? nextTask : item))
+        )
+
+        if (selectedTask?.id === task.id) {
+            setSelectedTask(nextTask)
+        }
+
+        if (!hasValidTask) {
+            setTaskRefresh(prev => prev + 1)
+        }
+    }
+
     // Task Actions: Status Change
     const handleStatusChange = async (task: Task, status: TaskStatus) => {
         if (!projectId) return
@@ -421,13 +470,7 @@ function ProjectDetailsPage() {
                 version: task.version
             })
 
-            setTasks(prev =>
-                prev.map(item => (item.id === updated.id ? updated : item))
-            )
-
-            if (selectedTask?.id === updated.id) {
-                setSelectedTask(updated)
-            }
+            applyTaskUpdate(task, updated, { status })
 
             setMessage('Task status updated.')
             setError('')
@@ -487,24 +530,26 @@ function ProjectDetailsPage() {
     const saveTaskChanges = async (task: Task) => {
         if (!projectId) return
 
+        const payload = {
+            title: editTaskForm.title.trim(),
+            description: editTaskForm.description.trim() || null,
+            priority: editTaskForm.priority,
+            assigneeId: editTaskForm.assigneeId || null,
+            dueDate: editTaskForm.dueDate ? new Date(editTaskForm.dueDate).toISOString() : null,
+            version: task.version
+        }
+
         try {
             setSavingTask(true)
-            const updated = await updateTask(projectId, task.id, {
-                title: editTaskForm.title.trim(),
-                description: editTaskForm.description.trim() || null,
-                priority: editTaskForm.priority,
-                assigneeId: editTaskForm.assigneeId || null,
-                dueDate: editTaskForm.dueDate ? new Date(editTaskForm.dueDate).toISOString() : null,
-                version: task.version
+            const updated = await updateTask(projectId, task.id, payload)
+
+            applyTaskUpdate(task, updated, {
+                title: payload.title,
+                description: payload.description,
+                priority: payload.priority,
+                assigneeId: payload.assigneeId,
+                dueDate: payload.dueDate
             })
-
-            setTasks(prev =>
-                prev.map(item => (item.id === task.id ? updated : item))
-            )
-
-            if (selectedTask?.id === task.id) {
-                setSelectedTask(updated)
-            }
 
             setEditingTaskId(null)
             setMessage('Task updated successfully.')
@@ -659,16 +704,31 @@ function ProjectDetailsPage() {
     const handleUpdateComment = async (commentId: string) => {
         if (!projectId || !selectedTask || !editedCommentContent.trim()) return
 
+        const trimmedContent = editedCommentContent.trim()
+
         try {
+            setSavingCommentId(commentId)
             const updated = await updateTaskComment(
                 projectId,
                 selectedTask.id,
                 commentId,
-                editedCommentContent.trim()
+                trimmedContent
             )
 
             setComments(prev =>
-                prev.map(c => (c.id === commentId ? updated : c))
+                prev.map(c => {
+                    if (c.id !== commentId) return c
+                    if (!updated || typeof updated !== 'object' || !('id' in updated)) {
+                        return { ...c, content: trimmedContent }
+                    }
+                    return {
+                        ...c,
+                        ...updated,
+                        likes: updated.likes ?? c.likes,
+                        dislikes: updated.dislikes ?? c.dislikes,
+                        userReaction: updated.userReaction !== undefined ? updated.userReaction : c.userReaction,
+                    }
+                })
             )
             setEditingCommentId(null)
             setEditedCommentContent('')
@@ -680,6 +740,8 @@ function ProjectDetailsPage() {
             } else {
                 setError('Failed to update comment.')
             }
+        } finally {
+            setSavingCommentId(null)
         }
     }
 
@@ -784,23 +846,9 @@ function ProjectDetailsPage() {
                                         <span>›</span>
                                         <span className="font-medium text-gray-800 dark:text-gray-200 truncate">{project.name}</span>
                                     </div>
-
-                                    <h1 className="mt-1 sm:mt-2 text-xl sm:text-2xl md:text-3xl font-bold text-gray-900 dark:text-white truncate">
-                                        {project.name}
-                                    </h1>
-                                    <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-gray-500 dark:text-gray-400 wrap-break-word">
-                                        {project.description || 'No description provided.'}
-                                    </p>
                                 </div>
 
                                 <div className="flex items-center gap-2 sm:gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => navigate('/projects')}
-                                        className="rounded-full w-70 bg-[#99alaf] dark:border-gray-800 shadow px-4 py-2 text-sm text-[#071030]"
-                                    >
-                                        ← All Projects
-                                    </button>
 
                                     {canManageTasks && (
                                         <button
@@ -811,9 +859,9 @@ function ProjectDetailsPage() {
                                                 setEditProjectError('')
                                                 setShowEditProjectModal(true)
                                             }}
-                                            className="main_btn flex gap-2 align-center justify-center"
+                                            className="main_btn flex gap-2 align-center justify-center p-4"
                                         >
-                                            <SquarePen /> Edit Project
+                                            <SquarePen />
                                         </button>
                                     )}
 
@@ -821,9 +869,9 @@ function ProjectDetailsPage() {
                                         <button
                                             type="button"
                                             onClick={() => setShowDeleteProjectModal(true)}
-                                            className="sub_btn"
+                                            className="sub_btn p-4"
                                         >
-                                            <Trash2 /> Delete Project
+                                            <Trash2 />
                                         </button>
                                     )}
                                 </div>
@@ -831,7 +879,7 @@ function ProjectDetailsPage() {
 
                             {/* ALERTS */}
                             {message && (
-                                <div className="fixed right-10 bottom-20 z-50 flex items-center justify-center gap-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 shadow-lg animate-slide-in-right dark:border-green-900/50 dark:bg-green-950/90 dark:text-green-300">
+                                <div className="fixed right-10 bottom-20 z-70 flex items-center justify-center gap-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 shadow-lg animate-slide-in-right dark:border-green-900/50 dark:bg-green-950/90 dark:text-green-300">
                                     <span>{message}</span>
                                     <button
                                         type="button"
@@ -1057,48 +1105,45 @@ function ProjectDetailsPage() {
 
                                 <div className="space-y-6">
                                     <section className="flex flex-wrap items-center rounded-2xl p-4 dark:border-gray-800 dark:bg-gray-900">
-                                        <div className='flex items-center gap-2'>
+                                        <div className='flex flex-wrap items-center gap-2'>
                                             <span className="text-xs font-bold uppercase tracking-wider text-gray-400">
                                                 Filters:
                                             </span>
 
-                                            <select
+                                            <DropdownSelect
                                                 value={filters.status}
                                                 onChange={e => {
                                                     setFilters(f => ({ ...f, status: e.target.value }))
                                                     setCurrentPage(1)
                                                 }}
-                                                className="rounded-xl shadow-md px-3 py-2 text-xs font-medium outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                                             >
                                                 <option value="">All statuses</option>
                                                 <option value="TODO">To Do</option>
                                                 <option value="IN_PROGRESS">In Progress</option>
                                                 <option value="REVIEW">Review</option>
                                                 <option value="DONE">Done</option>
-                                            </select>
+                                            </DropdownSelect>
 
-                                            <select
+                                            <DropdownSelect
                                                 value={filters.priority}
                                                 onChange={e => {
                                                     setFilters(f => ({ ...f, priority: e.target.value }))
                                                     setCurrentPage(1)
                                                 }}
-                                                className="rounded-xl shadow-md px-3 py-2 text-xs font-medium outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                                             >
                                                 <option value="">All priorities</option>
                                                 <option value="LOW">Low</option>
                                                 <option value="MEDIUM">Medium</option>
                                                 <option value="HIGH">High</option>
                                                 <option value="URGENT">Urgent</option>
-                                            </select>
+                                            </DropdownSelect>
 
-                                            <select
+                                            <DropdownSelect
                                                 value={filters.assigneeId}
                                                 onChange={e => {
                                                     setFilters(f => ({ ...f, assigneeId: e.target.value }))
                                                     setCurrentPage(1)
                                                 }}
-                                                className="rounded-xl shadow-md px-3 py-2 text-xs font-medium outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                                             >
                                                 <option value="">All assignees</option>
                                                 {members.map(member => (
@@ -1106,7 +1151,7 @@ function ProjectDetailsPage() {
                                                         {member.user.name}
                                                     </option>
                                                 ))}
-                                            </select>
+                                            </DropdownSelect>
 
                                             {(filters.status || filters.priority || filters.assigneeId || taskSearch) && (
                                                 <button
@@ -1123,11 +1168,13 @@ function ProjectDetailsPage() {
                                             )}
 
                                         </div>
-                                        <button className='main_btn max-w-45 ml-auto right-2'
-                                            onClick={() => { setShowTaskForm(true) }}
-                                        >
-                                            + Create a New Task
-                                        </button>
+                                        {canManageTasks &&
+                                            <button className='main_btn max-w-45 ml-auto right-2'
+                                                onClick={() => { setShowTaskForm(true) }}
+                                            >
+                                                + Create a New Task
+                                            </button>
+                                        }
                                     </section>
 
                                     {/* CREATE TASK SECTION */}
@@ -1138,57 +1185,76 @@ function ProjectDetailsPage() {
                                                 onClick={() => { setShowTaskForm(false) }}
                                             >
 
-                                                < section
+                                                <section
                                                     onClick={e => e.stopPropagation()}
-                                                    className="w-4xl h-105 rounded-2xl border border-gray-100 bg-white p-6 shadow-xs dark:border-gray-800 dark:bg-gray-900">
+                                                    className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-gray-100 bg-white p-5 shadow-xl sm:p-6 dark:border-gray-800 dark:bg-gray-900">
+                                                    <div className="flex items-center justify-between border-b border-gray-100 pb-3 dark:border-gray-800">
+                                                        <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+                                                            Create a New Task
+                                                        </h2>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowTaskForm(false)}
+                                                            className="text-gray-400 transition hover:text-gray-600 dark:hover:text-gray-200"
+                                                            aria-label="Close create task modal"
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    </div>
 
-                                                    <h2 className="title pb-4">
-                                                        Create a New Task
-                                                    </h2>
+                                                    <form onSubmit={handleCreateTask} className="mt-4 space-y-4">
+                                                        <div>
+                                                            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400">
+                                                                Task title <span className="text-red-500">*</span>
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                value={title}
+                                                                onChange={e => setTitle(e.target.value)}
+                                                                placeholder="Task title (e.g. Design wireframes)"
+                                                                required
+                                                                className={inputClass}
+                                                            />
+                                                        </div>
 
-                                                    <form onSubmit={handleCreateTask} className="space-y-4">
-                                                        <input
-                                                            type="text"
-                                                            value={title}
-                                                            onChange={e => setTitle(e.target.value)}
-                                                            placeholder="Task title (e.g. Design wireframes)"
-                                                            required
-                                                            className='auth-input'
-                                                        />
-
-                                                        <textarea
-                                                            value={description}
-                                                            onChange={e => setDescription(e.target.value)}
-                                                            placeholder="Optional task description and deliverables..."
-                                                            rows={3}
-                                                            className='auth-input'
-                                                        />
+                                                        <div>
+                                                            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400">
+                                                                Description
+                                                            </label>
+                                                            <textarea
+                                                                value={description}
+                                                                onChange={e => setDescription(e.target.value)}
+                                                                placeholder="Optional task description and deliverables..."
+                                                                rows={3}
+                                                                className={inputClass}
+                                                            />
+                                                        </div>
 
                                                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                                             <div>
-                                                                <label className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
+                                                                <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400">
                                                                     Priority
                                                                 </label>
-                                                                <select
+                                                                <DropdownSelect
+                                                                    variant="form"
                                                                     value={priority}
                                                                     onChange={e => setPriority(e.target.value as TaskPriority)}
-                                                                    className={inputClass}
                                                                 >
                                                                     <option value="LOW">Low priority</option>
                                                                     <option value="MEDIUM">Medium priority</option>
                                                                     <option value="HIGH">High priority</option>
                                                                     <option value="URGENT">Urgent priority</option>
-                                                                </select>
+                                                                </DropdownSelect>
                                                             </div>
 
                                                             <div>
-                                                                <label className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
+                                                                <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400">
                                                                     Assignee
                                                                 </label>
-                                                                <select
+                                                                <DropdownSelect
+                                                                    variant="form"
                                                                     value={assigneeId}
                                                                     onChange={e => setAssigneeId(e.target.value)}
-                                                                    className={inputClass}
                                                                 >
                                                                     <option value="">Unassigned</option>
                                                                     {members.map(member => (
@@ -1196,11 +1262,11 @@ function ProjectDetailsPage() {
                                                                             {member.user.name} ({member.role})
                                                                         </option>
                                                                     ))}
-                                                                </select>
+                                                                </DropdownSelect>
                                                             </div>
 
                                                             <div>
-                                                                <label className="mb-1 block text-xs font-medium text-gray-500 dark:text-gray-400">
+                                                                <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400">
                                                                     Due Date
                                                                 </label>
                                                                 <input
@@ -1212,11 +1278,18 @@ function ProjectDetailsPage() {
                                                             </div>
                                                         </div>
 
-                                                        <div className="flex justify-end pt-2">
+                                                        <div className="flex justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setShowTaskForm(false)}
+                                                                className="rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+                                                            >
+                                                                Cancel
+                                                            </button>
                                                             <button
                                                                 type="submit"
                                                                 disabled={creatingTask || !title.trim()}
-                                                                className='max-w-30 main_btn relative inline-flex items-center justify-center'
+                                                                className={`${buttonClass} relative inline-flex items-center justify-center`}
                                                             >
                                                                 {creatingTask && (
                                                                     <span
@@ -1224,7 +1297,7 @@ function ProjectDetailsPage() {
                                                                         aria-hidden="true"
                                                                     />
                                                                 )}
-                                                                <span className={creatingTask ? 'invisible' : ''}>Create Task </span>
+                                                                <span className={creatingTask ? 'invisible' : ''}>Create Task</span>
                                                             </button>
                                                         </div>
                                                     </form>
@@ -1275,14 +1348,30 @@ function ProjectDetailsPage() {
                                                                 <div className="flex items-center gap-2">
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => setSelectedTask(task)}
+                                                                        onClick={() => {
+                                                                            setSelectedTask(task)
+                                                                            setIsMinimized(false)
+                                                                        }}
                                                                         className="text-left text-base font-bold text-gray-900 hover:text-blue-600 dark:text-white dark:hover:text-blue-400 transition"
                                                                     >
                                                                         {task.title}
+
                                                                     </button>
                                                                     <span className="text-[11px] text-gray-400">
                                                                         v{task.version}
                                                                     </span>
+
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => {
+                                                                            setSelectedTask(task)
+                                                                            setIsMinimized(false)
+                                                                        }}
+                                                                        aria-label={`Open comments for ${task.title}`}
+                                                                        className="rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-[#6c0350] hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400 transition"
+                                                                    >
+                                                                        <MessageSquare size={14} />
+                                                                    </button>
                                                                 </div>
 
                                                                 <p className="mt-1.5 text-sm leading-relaxed text-gray-500 dark:text-gray-400">
@@ -1307,16 +1396,15 @@ function ProjectDetailsPage() {
                                                             </div>
 
                                                             <div className="flex flex-wrap items-center gap-2">
-                                                                <select
+                                                                <DropdownSelect
                                                                     value={task.status}
                                                                     onChange={e => handleStatusChange(task, e.target.value as TaskStatus)}
-                                                                    className="rounded-xl border border-gray-200 px-3 py-2 text-xs font-semibold outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                                                                 >
                                                                     <option value="TODO">To do</option>
                                                                     <option value="IN_PROGRESS">In progress</option>
                                                                     <option value="REVIEW">Review</option>
                                                                     <option value="DONE">Done</option>
-                                                                </select>
+                                                                </DropdownSelect>
 
                                                                 {canEditThisTask && (
                                                                     <button
@@ -1324,7 +1412,7 @@ function ProjectDetailsPage() {
                                                                         onClick={() => startEditingTask(task)}
                                                                         className="rounded-xl border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800 transition"
                                                                     >
-                                                                        Edit
+                                                                        <SquarePen size={14} />
                                                                     </button>
                                                                 )}
 
@@ -1334,90 +1422,109 @@ function ProjectDetailsPage() {
                                                                         onClick={() => handleDeleteTask(task.id)}
                                                                         className="rounded-xl border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-950/40 transition"
                                                                     >
-                                                                        Delete
+                                                                        <Trash2 size={14} />
                                                                     </button>
                                                                 )}
 
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setSelectedTask(task)}
-                                                                    className="rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-400 transition"
-                                                                >
-                                                                    <MessageSquare size={18} />
-                                                                </button>
                                                             </div>
                                                         </div>
 
                                                         {/* INLINE EDIT FORM */}
                                                         {editingTaskId === task.id && (
-                                                            <div className="mt-5 space-y-3 border-t border-gray-100 pt-5 dark:border-gray-800">
-                                                                <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-                                                                    Editing Task
-                                                                </h4>
-                                                                <input
-                                                                    value={editTaskForm.title}
-                                                                    onChange={e => setEditTaskForm({ ...editTaskForm, title: e.target.value })}
-                                                                    placeholder="Task title"
-                                                                    className={inputClass}
-                                                                />
+                                                            <div
+                                                                className="fixed inset-0 z-100 flex items-center justify-center bg-black/30 backdrop-blur-md p-4"
+                                                                onClick={() => setEditingTaskId(null)}
+                                                            >
+                                                                <div
+                                                                    onClick={e => e.stopPropagation()}
+                                                                    className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-gray-100 bg-white p-5 shadow-xl sm:p-6 dark:border-gray-800 dark:bg-gray-900"
+                                                                >
+                                                                    <div className="mb-4 flex items-center justify-between border-b border-gray-100 pb-3 dark:border-gray-800">
+                                                                        <h4 className="text-lg font-bold text-[#001568] dark:text-white">
+                                                                            Edit Task
+                                                                        </h4>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setEditingTaskId(null)}
+                                                                            aria-label="Close edit task modal"
+                                                                            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                                                                        >
+                                                                            ✕
+                                                                        </button>
+                                                                    </div>
+                                                                    <div className="space-y-4">
+                                                                        <input
+                                                                            value={editTaskForm.title}
+                                                                            onChange={e => setEditTaskForm({ ...editTaskForm, title: e.target.value })}
+                                                                            placeholder="Task title"
+                                                                            className='auth-input'
+                                                                        />
 
-                                                                <textarea
-                                                                    value={editTaskForm.description}
-                                                                    onChange={e => setEditTaskForm({ ...editTaskForm, description: e.target.value })}
-                                                                    placeholder="Description"
-                                                                    rows={2}
-                                                                    className={inputClass}
-                                                                />
+                                                                        <textarea
+                                                                            value={editTaskForm.description}
+                                                                            onChange={e => setEditTaskForm({ ...editTaskForm, description: e.target.value })}
+                                                                            placeholder="Description"
+                                                                            rows={2}
+                                                                            className='auth-input'
+                                                                        />
 
-                                                                <div className="grid gap-3 sm:grid-cols-3">
-                                                                    <select
-                                                                        value={editTaskForm.priority}
-                                                                        onChange={e => setEditTaskForm({ ...editTaskForm, priority: e.target.value as TaskPriority })}
-                                                                        className={inputClass}
-                                                                    >
-                                                                        <option value="LOW">Low</option>
-                                                                        <option value="MEDIUM">Medium</option>
-                                                                        <option value="HIGH">High</option>
-                                                                        <option value="URGENT">Urgent</option>
-                                                                    </select>
+                                                                        <div className="grid gap-3 sm:grid-cols-3">
+                                                                            <DropdownSelect
+                                                                                variant="form"
+                                                                                value={editTaskForm.priority}
+                                                                                onChange={e => setEditTaskForm({ ...editTaskForm, priority: e.target.value as TaskPriority })}
+                                                                            >
+                                                                                <option value="LOW">Low</option>
+                                                                                <option value="MEDIUM">Medium</option>
+                                                                                <option value="HIGH">High</option>
+                                                                                <option value="URGENT">Urgent</option>
+                                                                            </DropdownSelect>
 
-                                                                    <select
-                                                                        value={editTaskForm.assigneeId}
-                                                                        onChange={e => setEditTaskForm({ ...editTaskForm, assigneeId: e.target.value })}
-                                                                        className={inputClass}
-                                                                    >
-                                                                        <option value="">Unassigned</option>
-                                                                        {members.map(member => (
-                                                                            <option key={member.userId} value={member.userId}>
-                                                                                {member.user.name}
-                                                                            </option>
-                                                                        ))}
-                                                                    </select>
+                                                                            <DropdownSelect
+                                                                                variant="form"
+                                                                                value={editTaskForm.assigneeId}
+                                                                                onChange={e => setEditTaskForm({ ...editTaskForm, assigneeId: e.target.value })}
+                                                                            >
+                                                                                <option value="">Unassigned</option>
+                                                                                {members.map(member => (
+                                                                                    <option key={member.userId} value={member.userId}>
+                                                                                        {member.user.name}
+                                                                                    </option>
+                                                                                ))}
+                                                                            </DropdownSelect>
 
-                                                                    <input
-                                                                        type="date"
-                                                                        value={editTaskForm.dueDate}
-                                                                        onChange={e => setEditTaskForm({ ...editTaskForm, dueDate: e.target.value })}
-                                                                        className={inputClass}
-                                                                    />
-                                                                </div>
+                                                                            <input
+                                                                                type="date"
+                                                                                value={editTaskForm.dueDate}
+                                                                                onChange={e => setEditTaskForm({ ...editTaskForm, dueDate: e.target.value })}
+                                                                                className={inputClass}
+                                                                            />
+                                                                        </div>
 
-                                                                <div className="flex gap-2 pt-1">
-                                                                    <button
-                                                                        type="button"
-                                                                        disabled={savingTask || !editTaskForm.title.trim()}
-                                                                        onClick={() => saveTaskChanges(task)}
-                                                                        className={buttonClass}
-                                                                    >
-                                                                        {savingTask ? 'Saving...' : 'Save Changes'}
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setEditingTaskId(null)}
-                                                                        className="rounded-xl border border-gray-200 px-4 py-2 text-sm text-gray-600 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                                                    >
-                                                                        Cancel
-                                                                    </button>
+                                                                        <div className="flex justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
+                                                                            <button
+                                                                                type="button"
+                                                                                disabled={savingTask || !editTaskForm.title.trim()}
+                                                                                onClick={() => saveTaskChanges(task)}
+                                                                                className='main_btn relative inline-flex items-center justify-center'
+                                                                            >
+                                                                                {savingTask && (
+                                                                                    <span
+                                                                                        className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                                                                        aria-hidden="true"
+                                                                                    />
+                                                                                )}
+                                                                                <span className={savingTask ? 'invisible' : ''}>Save Changes</span>
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => setEditingTaskId(null)}
+                                                                                className="sub_btn"
+                                                                            >
+                                                                                Cancel
+                                                                            </button>
+                                                                        </div>
+                                                                    </div>
                                                                 </div>
                                                             </div>
                                                         )}
@@ -1567,29 +1674,58 @@ function ProjectDetailsPage() {
                                                                                 </div>
 
                                                                                 {editingCommentId === comment.id ? (
-                                                                                    <div className="mt-2">
-                                                                                        <textarea
-                                                                                            value={editedCommentContent}
-                                                                                            onChange={e => setEditedCommentContent(e.target.value)}
-                                                                                            className={inputClass}
-                                                                                            rows={2}
-                                                                                        />
-                                                                                        <div className="mt-2 flex gap-2">
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={() => handleUpdateComment(comment.id)}
-                                                                                                disabled={!editedCommentContent.trim()}
-                                                                                                className={buttonClass}
-                                                                                            >
-                                                                                                Save
-                                                                                            </button>
-                                                                                            <button
-                                                                                                type="button"
-                                                                                                onClick={() => setEditingCommentId(null)}
-                                                                                                className="rounded-xl border border-gray-200 px-3 py-1.5 text-xs text-gray-600 dark:border-gray-700 dark:text-gray-300"
-                                                                                            >
-                                                                                                Cancel
-                                                                                            </button>
+                                                                                    <div
+                                                                                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4 backdrop-blur-md"
+                                                                                        onClick={() => setEditingCommentId(null)}
+                                                                                    >
+                                                                                        <div
+                                                                                            onClick={e => e.stopPropagation()}
+                                                                                            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-gray-100 bg-white p-5 shadow-xl sm:p-6 dark:border-gray-800 dark:bg-gray-900"
+                                                                                        >
+                                                                                            <div className="mb-4 flex items-center justify-between border-b border-gray-100 pb-3 dark:border-gray-800">
+                                                                                                <h3 className="text-lg font-bold text-gray-900 dark:text-white">Edit Comment</h3>
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => setEditingCommentId(null)}
+                                                                                                    aria-label="Close edit comment modal"
+                                                                                                    className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+                                                                                                >
+                                                                                                    ✕
+                                                                                                </button>
+                                                                                            </div>
+                                                                                            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400">
+                                                                                                Comment
+                                                                                            </label>
+                                                                                            <textarea
+                                                                                                value={editedCommentContent}
+                                                                                                onChange={e => setEditedCommentContent(e.target.value)}
+                                                                                                className='auth-input'
+                                                                                                rows={2}
+                                                                                                maxLength={200}
+                                                                                            />
+                                                                                            <div className="mt-4 flex justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800 ">
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => handleUpdateComment(comment.id)}
+                                                                                                    disabled={savingCommentId === comment.id || !editedCommentContent.trim()}
+                                                                                                    className="main_btn relative inline-flex items-center justify-center"
+                                                                                                >
+                                                                                                    {savingCommentId === comment.id && (
+                                                                                                        <span
+                                                                                                            className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                                                                                            aria-hidden="true"
+                                                                                                        />
+                                                                                                    )}
+                                                                                                    <span className={savingCommentId === comment.id ? 'invisible' : ''}>Save Changes</span>
+                                                                                                </button>
+                                                                                                <button
+                                                                                                    type="button"
+                                                                                                    onClick={() => setEditingCommentId(null)}
+                                                                                                    className="sub_btn"
+                                                                                                >
+                                                                                                    Cancel
+                                                                                                </button>
+                                                                                            </div>
                                                                                         </div>
                                                                                     </div>
                                                                                 ) : (
@@ -1597,37 +1733,38 @@ function ProjectDetailsPage() {
                                                                                         <p className="mt-1.5 text-xs leading-relaxed text-gray-700 dark:text-gray-300 wrap-break-word">
                                                                                             {comment.content}
                                                                                         </p>
+                                                                                        <div className='flex justify-between'>
+                                                                                            <CommentReactions
+                                                                                                projectId={projectId!}
+                                                                                                taskId={selectedTask!.id}
+                                                                                                commentId={comment.id}
+                                                                                                likes={comment.likes}
+                                                                                                dislikes={comment.dislikes}
+                                                                                                userReaction={comment.userReaction}
+                                                                                            />
 
-                                                                                        <CommentReactions
-                                                                                            projectId={projectId!}
-                                                                                            taskId={selectedTask!.id}
-                                                                                            commentId={comment.id}
-                                                                                            likes={comment.likes}
-                                                                                            dislikes={comment.dislikes}
-                                                                                            userReaction={comment.userReaction}
-                                                                                        />
-
-                                                                                        {isAuthor && (
-                                                                                            <div className="mt-2 flex gap-3 text-xs">
-                                                                                                <button
-                                                                                                    type="button"
-                                                                                                    onClick={() => {
-                                                                                                        setEditingCommentId(comment.id)
-                                                                                                        setEditedCommentContent(comment.content)
-                                                                                                    }}
-                                                                                                    className="font-medium text-blue-600 hover:underline dark:text-blue-400"
-                                                                                                >
-                                                                                                    Edit
-                                                                                                </button>
-                                                                                                <button
-                                                                                                    type="button"
-                                                                                                    onClick={() => handleDeleteComment(comment.id)}
-                                                                                                    className="font-medium text-red-600 hover:underline dark:text-red-400"
-                                                                                                >
-                                                                                                    Delete
-                                                                                                </button>
-                                                                                            </div>
-                                                                                        )}
+                                                                                            {isAuthor && (
+                                                                                                <div className="mt-2 flex gap-3 text-xs">
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={() => {
+                                                                                                            setEditingCommentId(comment.id)
+                                                                                                            setEditedCommentContent(comment.content)
+                                                                                                        }}
+                                                                                                        className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                                                                                                    >
+                                                                                                        <SquarePen size={14} />
+                                                                                                    </button>
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={() => handleDeleteComment(comment.id)}
+                                                                                                        className="font-medium text-red-600 hover:underline dark:text-red-400"
+                                                                                                    >
+                                                                                                        <Trash2 size={14} />
+                                                                                                    </button>
+                                                                                                </div>
+                                                                                            )}
+                                                                                        </div>
                                                                                     </>
                                                                                 )}
                                                                             </div>
@@ -1708,12 +1845,12 @@ function ProjectDetailsPage() {
                                                         aria-expanded={availableUsers.length > 0}
                                                     />
                                                     {(availableUsers.length > 0 || searchingAvailableUsers || newMemberEmail.trim().length >= 2) && !selectedAvailableUser && (
-                                                        <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 shadow-lg dark:border-gray-700 dark:bg-gray-900" role="listbox">
+                                                        <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-[#d7e1f0] bg-[#eff3ff] p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-900" role="listbox">
                                                             {searchingAvailableUsers && (
-                                                                <p className="px-3 py-2 text-sm text-gray-500" role="status">Searching users…</p>
+                                                                <p className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400" role="status">Searching users…</p>
                                                             )}
                                                             {!searchingAvailableUsers && availableUsers.length === 0 && (
-                                                                <p className="px-3 py-2 text-sm text-gray-500">No available users found.</p>
+                                                                <p className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">No available users found.</p>
                                                             )}
                                                             {availableUsers.map(user => (
                                                                 <button
@@ -1726,9 +1863,9 @@ function ProjectDetailsPage() {
                                                                         setSelectedAvailableUser(user)
                                                                         setAvailableUsers([])
                                                                     }}
-                                                                    className="flex w-full flex-col rounded-lg px-3 py-2 text-left hover:bg-gray-50 dark:hover:bg-gray-800"
+                                                                    className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-white dark:hover:bg-gray-800"
                                                                 >
-                                                                    <span className="text-sm font-medium text-gray-900 dark:text-white">{user.name}</span>
+                                                                    <span className="text-sm font-medium text-[#071030] dark:text-white">{user.name}</span>
                                                                     <span className="text-xs text-gray-500 dark:text-gray-400">{user.email}</span>
                                                                 </button>
                                                             ))}
@@ -1739,9 +1876,15 @@ function ProjectDetailsPage() {
                                                 <button
                                                     type="submit"
                                                     disabled={addingMember || !newMemberEmail.trim()}
-                                                    className="main_btn max-w-80"
+                                                    className="main_btn relative inline-flex max-w-80 items-center justify-center"
                                                 >
-                                                    {addingMember ? 'Adding...' : '+ Add Member'}
+                                                    {addingMember && (
+                                                        <span
+                                                            className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+                                                            aria-hidden="true"
+                                                        />
+                                                    )}
+                                                    <span className={addingMember ? 'invisible' : ''}>+ Add Member</span>
                                                 </button>
                                             </form>
                                         </section>
@@ -1819,16 +1962,15 @@ function ProjectDetailsPage() {
 
                                                         <div className="flex flex-wrap items-center gap-2.5">
                                                             {canChangeRole ? (
-                                                                <select
+                                                                <DropdownSelect
                                                                     value={member.role}
                                                                     disabled={isMemberBusy || transferringOwnershipTo !== null}
                                                                     aria-label={`Role for ${member.user.name}`}
                                                                     onChange={e => handleRoleChange(member, e.target.value as ProjectRole)}
-                                                                    className="rounded-xl shadow-md px-3 py-2 text-xs font-semibold outline-none focus:border-blue-500 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                                                                 >
                                                                     <option value="ADMIN">Admin</option>
                                                                     <option value="MEMBER">Member</option>
-                                                                </select>
+                                                                </DropdownSelect>
                                                             ) : (
                                                                 <span className={`rounded-full px-3 py-1 text-xs font-semibold ${roleBadgeClass}`}>
                                                                     {member.role === 'OWNER'
@@ -1846,7 +1988,12 @@ function ProjectDetailsPage() {
                                                                     onClick={() => handleTransferOwnership(member)}
                                                                     className="rounded-xl border border-purple-200 px-3 py-2 text-xs font-semibold text-purple-700 hover:bg-purple-50 disabled:opacity-50 dark:border-purple-900/40 dark:text-purple-300 dark:hover:bg-purple-950/40 transition"
                                                                 >
-                                                                    {transferringOwnershipTo === member.userId ? 'Transferring...' : 'Make Owner'}
+                                                                    <span className="relative inline-flex items-center justify-center">
+                                                                        {transferringOwnershipTo === member.userId && (
+                                                                            <span className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+                                                                        )}
+                                                                        <span className={transferringOwnershipTo === member.userId ? 'invisible' : ''}>Make Owner</span>
+                                                                    </span>
                                                                 </button>
                                                             )}
 
@@ -1857,7 +2004,12 @@ function ProjectDetailsPage() {
                                                                     onClick={() => handleRemoveMember(member.userId)}
                                                                     className="rounded-xl border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900/40 dark:text-red-400 dark:hover:bg-red-950/40 transition"
                                                                 >
-                                                                    {updatingMemberId === member.userId ? 'Updating...' : 'Remove'}
+                                                                    <span className="relative inline-flex items-center justify-center">
+                                                                        {updatingMemberId === member.userId && (
+                                                                            <span className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+                                                                        )}
+                                                                        <span className={updatingMemberId === member.userId ? 'invisible' : ''}>Remove</span>
+                                                                    </span>
                                                                 </button>
                                                             )}
                                                         </div>
@@ -1942,9 +2094,12 @@ function ProjectDetailsPage() {
                                     <button
                                         type="submit"
                                         disabled={savingProject || !editProjectName.trim()}
-                                        className={buttonClass}
+                                        className={`${buttonClass} relative inline-flex items-center justify-center`}
                                     >
-                                        {savingProject ? 'Saving...' : 'Save Changes'}
+                                        {savingProject && (
+                                            <span className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+                                        )}
+                                        <span className={savingProject ? 'invisible' : ''}>Save Changes</span>
                                     </button>
                                 </div>
                             </form>
@@ -1992,9 +2147,12 @@ function ProjectDetailsPage() {
                                     type="button"
                                     disabled={deletingProject}
                                     onClick={handleDeleteProject}
-                                    className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                                    className="relative inline-flex items-center justify-center rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
                                 >
-                                    {deletingProject ? 'Deleting...' : 'Yes, Delete Project'}
+                                    {deletingProject && (
+                                        <span className="absolute h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+                                    )}
+                                    <span className={deletingProject ? 'invisible' : ''}>Yes, Delete Project</span>
                                 </button>
                             </div>
                         </div>

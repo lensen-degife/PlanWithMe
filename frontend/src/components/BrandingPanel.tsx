@@ -1,6 +1,7 @@
-import {Star} from 'lucide-react'
+import { Star } from 'lucide-react'
+import PlanWithMeLogo from './PlanWithMeLogo'
 
-export function BrandingPanel () {
+export function BrandingPanel() {
     return (
 
         <div className="relative overflow-hidden rounded-xl sm:rounded-2xl bg-[#071030] text-[#f4f2f2] p-6 sm:p-8 lg:p-10 flex flex-col justify-between min-h-80 sm:min-h-100">
@@ -18,15 +19,16 @@ export function BrandingPanel () {
 
             <div className="relative z-10">
                 <div className="text-lg sm:text-xl font-semibold tracking-wide flex items-center gap-1.5">
-                    <span className="text-[#637ef6]">◀|</span> <p className="font-semibold p-0 text-[#c2c6dc]"> PlanWithMe</p>
+                    <PlanWithMeLogo />
+                    <p className="font-semibold p-0 text-[#c2c6dc]"> PlanWithMe</p>
                 </div>
 
-                <div className="mt-8 sm:mt-12 lg:mt-16 max-w-lg">
-                    <h1 className="text-2xl sm:text-4xl lg:text-5xl font-semibold leading-tight">
+                <div className="lg:mt-16 max-w-lg">
+                    <h3 className="text-2xl sm:text-4xl font-semibold leading-tight">
                         The Ultimate Project Management Solution
-                    </h1>
+                    </h3>
 
-                    <p className="mt-3 sm:mt-6 text-gray-400 text-xs sm:text-sm lg:text-base leading-relaxed">
+                    <p className="mt-0 sm:mt-6 text-gray-400 text-xs sm:text-sm lg:text-base leading-relaxed">
                         Stay organized, meet deadlines, and collaborate seamlessly
                         —all in one place.
                     </p>

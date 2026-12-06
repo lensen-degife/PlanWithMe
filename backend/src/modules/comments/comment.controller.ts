@@ -55,7 +55,8 @@ export const updateCommentsController = async (req: Request<{ projectId: string,
 
         return res.status(200).json({
             success: true,
-            message: 'comment updated successfully'
+            message: 'comment updated successfully',
+            data: result.comment,
         })
 
     }

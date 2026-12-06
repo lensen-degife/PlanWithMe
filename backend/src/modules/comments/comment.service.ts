@@ -203,6 +203,12 @@ export const updateComment = async (
                         email: true,
                     },
                 },
+                reactions: {
+                    select: {
+                        userId: true,
+                        type: true,
+                    },
+                },
             },
         });
         await createAuditLog({
@@ -216,8 +222,15 @@ export const updateComment = async (
             }
         }, tx)
 
+        const { reactions, ...commentData } = updatedComment;
+
         return {
-            comment: updatedComment,
+            comment: {
+                ...commentData,
+                likes: reactions.filter(r => r.type === 'LIKE').length,
+                dislikes: reactions.filter(r => r.type === 'DISLIKE').length,
+                userReaction: reactions.find(r => r.userId === userId)?.type ?? null,
+            },
         };
     })
 };
