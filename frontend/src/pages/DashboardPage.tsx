@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import type { Project } from '../types/project'
 import { getProjects, createProject } from '../services/projectService'
 import { getProjectTasks } from '../services/taskService'
-import type { Task, TaskStatus } from '../types/task'
+import type { Task, TaskPriority, TaskStatus } from '../types/task'
 import { getCurrentUser, getStoredUser, setStoredUser } from '../services/authService'
 import { StatusCharts, type AssignedTaskSummary } from '../components/StatusCharts'
 import { AppSidebar } from '../components/AppSidebar'
@@ -19,6 +19,13 @@ const emptyStatusCounts = (): Record<TaskStatus, number> => ({
     IN_PROGRESS: 0,
     REVIEW: 0,
     DONE: 0
+})
+
+const emptyPriorityCounts = (): Record<TaskPriority, number> => ({
+    LOW: 0,
+    MEDIUM: 0,
+    HIGH: 0,
+    URGENT: 0
 })
 
 async function getAllAssignedTasks(projectId: string, assigneeId: string): Promise<Task[]> {
@@ -157,12 +164,20 @@ function DashboardPage() {
                 const summaries = await Promise.all(filteredProjects.map(async project => {
                     const assignedTasks = await getAllAssignedTasks(project.id, currentUserId)
                     const counts = emptyStatusCounts()
-                    assignedTasks.forEach(task => { counts[task.status] += 1 })
+                    const priorityCounts = emptyPriorityCounts()
+                    const completedByPriority = emptyPriorityCounts()
+                    assignedTasks.forEach(task => {
+                        counts[task.status] += 1
+                        priorityCounts[task.priority] += 1
+                        if (task.status === 'DONE') completedByPriority[task.priority] += 1
+                    })
 
                     return {
                         projectId: project.id,
                         projectName: project.name,
                         counts,
+                        priorityCounts,
+                        completedByPriority,
                         total: assignedTasks.length
                     }
                 }))

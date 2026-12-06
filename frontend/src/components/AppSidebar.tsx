@@ -1,6 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { logoutUser } from '../services/authService'
-import { LayoutDashboard, Layers } from 'lucide-react'
+import { LayoutDashboard, Layers, LogOut } from 'lucide-react'
 import PlanWithMeLogo from './PlanWithMeLogo'
 
 export function AppSidebar() {
@@ -62,7 +62,7 @@ export function AppSidebar() {
                         onClick={handleLogout}
                         className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm text-[#f4f2f2] transition hover:bg-white/10 hover:text-white"
                     >
-                        <span>↪</span>
+                        <LogOut size={18} />
                         Log Out
                     </button>
                 </div>
