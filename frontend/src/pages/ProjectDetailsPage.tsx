@@ -207,8 +207,6 @@ function ProjectDetailsPage() {
     useEffect(() => {
         const query = newMemberEmail.trim()
         if (!projectId || !canManageTasks || query.length < 2 || selectedAvailableUser?.email === query) {
-            setAvailableUsers([])
-            setSearchingAvailableUsers(false)
             return
         }
 
@@ -1835,6 +1833,7 @@ function ProjectDetailsPage() {
                                                             setNewMemberEmail(e.target.value)
                                                             setSelectedAvailableUser(null)
                                                             setAvailableUsers([])
+                                                            setSearchingAvailableUsers(false)
                                                         }}
                                                         placeholder="Search by name or email..."
                                                         required
@@ -1862,6 +1861,7 @@ function ProjectDetailsPage() {
                                                                         setNewMemberEmail(user.email)
                                                                         setSelectedAvailableUser(user)
                                                                         setAvailableUsers([])
+                                                                        setSearchingAvailableUsers(false)
                                                                     }}
                                                                     className="flex w-full flex-col rounded-lg px-3 py-2 text-left transition hover:bg-white dark:hover:bg-gray-800"
                                                                 >

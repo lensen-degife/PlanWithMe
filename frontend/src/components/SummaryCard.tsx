@@ -10,7 +10,7 @@ function SummaryCard({
     label,
     value,
     description,
-    valueColor = 'text-gray-900 dark:text-white',
+    valueColor = 'text-[#001568]',
     className = ''
 }: SummaryCardProps) {
     return (

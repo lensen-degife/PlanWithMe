@@ -20,7 +20,7 @@ export function BrandingPanel() {
             <div className="relative z-10">
                 <div className="text-lg sm:text-xl font-semibold tracking-wide flex items-center gap-1.5">
                     <PlanWithMeLogo />
-                    <p className="font-semibold p-0 text-[#c2c6dc]"> PlanWithMe</p>
+                    <p className="brand-wordmark p-0 text-[#c2c6dc]"> PlanWithMe</p>
                 </div>
 
                 <div className="lg:mt-16 max-w-lg">

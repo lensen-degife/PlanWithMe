@@ -26,7 +26,7 @@ export function AppSidebar() {
                     <PlanWithMeLogo />
                 </Link>
 
-                <p className="mb-3 text-xs uppercase tracking-wider text-[#f4f2f2] shrink-0">
+                <p className=" mb-3 text-lg font-bold uppercase tracking-wider text-[#f4f2f2] shrink-0">
                     Workspace
                 </p>
 

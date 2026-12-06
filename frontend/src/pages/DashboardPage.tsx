@@ -1,6 +1,10 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import type { Project } from '../types/project'
 import { getProjects, createProject } from '../services/projectService'
+import { getProjectTasks } from '../services/taskService'
+import type { Task, TaskStatus } from '../types/task'
+import { getCurrentUser, getStoredUser, setStoredUser } from '../services/authService'
+import { StatusCharts, type AssignedTaskSummary } from '../components/StatusCharts'
 import { AppSidebar } from '../components/AppSidebar'
 import { HeaderNav } from '../components/HeaderNav'
 import SummaryCard from '../components/SummaryCard';
@@ -8,10 +12,34 @@ import ProjectCard from '../components/ProjectCard'
 import CreateProjectForm from '../components/CreateProjectForm'
 import { Loader2, FolderOpen } from 'lucide-react'
 
+
+
+const emptyStatusCounts = (): Record<TaskStatus, number> => ({
+    TODO: 0,
+    IN_PROGRESS: 0,
+    REVIEW: 0,
+    DONE: 0
+})
+
+async function getAllAssignedTasks(projectId: string, assigneeId: string): Promise<Task[]> {
+    const firstPage = await getProjectTasks(projectId, { assigneeId, page: 1, limit: 100 })
+    const remainingPages = await Promise.all(
+        Array.from({ length: Math.max(firstPage.pagination.totalPages - 1, 0) }, (_, index) =>
+            getProjectTasks(projectId, { assigneeId, page: index + 2, limit: 100 })
+        )
+    )
+
+    return [firstPage.tasks, ...remainingPages.map(page => page.tasks)].flat()
+}
+
 function DashboardPage() {
     const [projects, setProjects] = useState<Project[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
+    const [assignedTaskSummaries, setAssignedTaskSummaries] = useState<AssignedTaskSummary[]>([])
+    const [loadingTaskSummaries, setLoadingTaskSummaries] = useState(false)
+    const [taskSummaryError, setTaskSummaryError] = useState('')
+    const [currentUserId, setCurrentUserId] = useState<string | null>(() => getStoredUser()?.id ?? null)
 
     const [search, setSearch] = useState('')
     const [showCreateForm, setShowCreateForm] = useState(false)
@@ -83,21 +111,81 @@ function DashboardPage() {
         }
     };
 
-    const filteredProjects = projects.filter(project =>
+    const filteredProjects = useMemo(() => projects.filter(project =>
         project.name.toLowerCase().includes(search.toLowerCase())
-    )
+    ), [projects, search])
 
-    const recentProjects = [...filteredProjects]
+    const recentProjects = useMemo(() => [...filteredProjects]
         .sort((a, b) => {
             const dateA = new Date(a.updatedAt || a.createdAt).getTime();
             const dateB = new Date(b.updatedAt || b.createdAt).getTime();
 
             return dateB - dateA;
         })
-        .slice(0, 4);
+        .slice(0, 4), [filteredProjects])
+
+    useEffect(() => {
+        if (currentUserId) return
+
+        let isCurrent = true
+        getCurrentUser()
+            .then(user => {
+                if (!isCurrent) return
+                setStoredUser(user)
+                setCurrentUserId(user.id)
+            })
+            .catch(err => console.error('Could not load current user for task charts.', err))
+
+        return () => { isCurrent = false }
+    }, [currentUserId])
+
+    useEffect(() => {
+        let isCurrent = true
+
+        const loadAssignedTaskSummaries = async () => {
+            if (!currentUserId || filteredProjects.length === 0) {
+                setAssignedTaskSummaries([])
+                setTaskSummaryError('')
+                setLoadingTaskSummaries(false)
+                return
+            }
+
+            setLoadingTaskSummaries(true)
+            setTaskSummaryError('')
+
+            try {
+                const summaries = await Promise.all(filteredProjects.map(async project => {
+                    const assignedTasks = await getAllAssignedTasks(project.id, currentUserId)
+                    const counts = emptyStatusCounts()
+                    assignedTasks.forEach(task => { counts[task.status] += 1 })
+
+                    return {
+                        projectId: project.id,
+                        projectName: project.name,
+                        counts,
+                        total: assignedTasks.length
+                    }
+                }))
+
+                if (isCurrent) setAssignedTaskSummaries(summaries)
+            } catch (err) {
+                console.error(err)
+                if (isCurrent) {
+                    setTaskSummaryError('Could not load assigned task statuses.')
+                    setAssignedTaskSummaries([])
+                }
+            } finally {
+                if (isCurrent) setLoadingTaskSummaries(false)
+            }
+        }
+
+        loadAssignedTaskSummaries()
+        return () => { isCurrent = false }
+    }, [currentUserId, filteredProjects])
+
 
     return (
-        <div className="min-h-screen bg-[#edf1fa] dark:bg-gray-950 flex transition-colors relative ">
+        <div className="min-h-screen bg-[#edf1fa] text-[#001568] dark:bg-gray-950 flex transition-colors relative ">
             <AppSidebar />
             {/* MAIN CONTENT */}
             <main className="min-w-0 flex-1 flex flex-col md:ml-64">
@@ -106,6 +194,11 @@ function DashboardPage() {
                     searchQuery={search}
                     onSearchChange={setSearch}
                     searchPlaceholder="Search..."
+                    searchSuggestions={projects.map(project => ({
+                        id: project.id,
+                        label: project.name,
+                        description: project.description
+                    }))}
                 />
                 {showCreateForm && (
                     <CreateProjectForm
@@ -124,7 +217,7 @@ function DashboardPage() {
                                 Dashboard / Overview
                             </p>
 
-                            <h1 className="mt-2 text-3xl font-bold text-gray-900">
+                            <h1 className="mt-2 text-3xl font-bold text-[#001568]">
                                 Project Dashboard
                             </h1>
 
@@ -166,6 +259,13 @@ function DashboardPage() {
                             description="Your project management space"
                         />
                     </section>
+
+                    <StatusCharts
+                        assignedTaskSummaries={assignedTaskSummaries}
+                        loading={loading || loadingTaskSummaries}
+                        error={taskSummaryError}
+                        hasProjects={filteredProjects.length > 0}
+                    />
 
                     {/* PROJECTS */}
                     <section className="space-y-5">

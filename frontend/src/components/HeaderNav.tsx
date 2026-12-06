@@ -10,6 +10,7 @@ interface HeaderNavProps {
     onSearchChange: (query: string) => void
     searchPlaceholder?: string
     onMenuClick?: () => void
+    searchSuggestions?: { id: string; label: string; description?: string | null }[]
 }
 
 interface NotificationItem {
@@ -23,7 +24,8 @@ export function HeaderNav({
     searchQuery,
     onSearchChange,
     searchPlaceholder = 'Search...',
-    onMenuClick
+    onMenuClick,
+    searchSuggestions = []
 }: HeaderNavProps) {
     const { theme, toggleTheme } = useTheme()
     const navigate = useNavigate()
@@ -31,6 +33,8 @@ export function HeaderNav({
     const [user, setUser] = useState<AuthUser | null>(() => getStoredUser())
     const [showProfileMenu, setShowProfileMenu] = useState(false)
     const [showNotifications, setShowNotifications] = useState(false)
+    const [showSearchSuggestions, setShowSearchSuggestions] = useState(false)
+    const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0)
 
     const [notifications, setNotifications] = useState<NotificationItem[]>([
         {
@@ -49,6 +53,16 @@ export function HeaderNav({
 
     const profileMenuRef = useRef<HTMLDivElement>(null)
     const notificationMenuRef = useRef<HTMLDivElement>(null)
+    const searchRef = useRef<HTMLDivElement>(null)
+
+    const matchingSuggestions = searchSuggestions
+        .filter(suggestion => suggestion.label.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+        .slice(0, 6)
+
+    const chooseSuggestion = (label: string) => {
+        onSearchChange(label)
+        setShowSearchSuggestions(false)
+    }
 
     // Load user profile if not in storage
     useEffect(() => {
@@ -72,6 +86,9 @@ export function HeaderNav({
             }
             if (notificationMenuRef.current && !notificationMenuRef.current.contains(target)) {
                 setShowNotifications(false)
+            }
+            if (searchRef.current && !searchRef.current.contains(target)) {
+                setShowSearchSuggestions(false)
             }
         }
 
@@ -121,7 +138,7 @@ export function HeaderNav({
                     {/* MOBILE BRAND LOGO */}
                     <Link
                         to="/dashboard"
-                        className="md:hidden text-lg font-bold tracking-tight text-gray-900 dark:text-white flex items-center gap-1 shrink-0"
+                        className="brand-wordmark md:hidden text-lg font-bold tracking-tight text-gray-900 dark:text-white flex items-center gap-1 shrink-0"
                     >
                         <span className="text-orange-400">◀</span> PlanWithMe
                     </Link>
@@ -155,7 +172,7 @@ export function HeaderNav({
             </div>
 
             {/* SEARCH FIELD */}
-            <div className="relative w-full sm:flex-1 sm:max-w-md">
+            <div className="relative w-full sm:flex-1 sm:max-w-md" ref={searchRef}>
                 <Search
                     size={18}
                     className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"
@@ -163,7 +180,34 @@ export function HeaderNav({
                 <input
                     type="text"
                     value={searchQuery}
-                    onChange={e => onSearchChange(e.target.value)}
+                    role={searchSuggestions.length > 0 ? 'combobox' : undefined}
+                    aria-autocomplete={searchSuggestions.length > 0 ? 'list' : undefined}
+                    aria-expanded={searchSuggestions.length > 0 && showSearchSuggestions && Boolean(searchQuery.trim())}
+                    aria-controls="project-search-suggestions"
+                    onFocus={() => {
+                        if (searchQuery.trim()) setShowSearchSuggestions(true)
+                    }}
+                    onChange={e => {
+                        onSearchChange(e.target.value)
+                        setActiveSuggestionIndex(0)
+                        setShowSearchSuggestions(true)
+                    }}
+                    onKeyDown={e => {
+                        if (e.key === 'Escape') setShowSearchSuggestions(false)
+                        if (!showSearchSuggestions || matchingSuggestions.length === 0) return
+                        if (e.key === 'ArrowDown') {
+                            e.preventDefault()
+                            setActiveSuggestionIndex(index => (index + 1) % matchingSuggestions.length)
+                        }
+                        if (e.key === 'ArrowUp') {
+                            e.preventDefault()
+                            setActiveSuggestionIndex(index => (index - 1 + matchingSuggestions.length) % matchingSuggestions.length)
+                        }
+                        if (e.key === 'Enter' && matchingSuggestions[activeSuggestionIndex]) {
+                            e.preventDefault()
+                            chooseSuggestion(matchingSuggestions[activeSuggestionIndex].label)
+                        }
+                    }}
                     placeholder={searchPlaceholder}
                     className=" w-full rounded-lg border-b border-gray-300
                                 pl-11 pr-10 py-2.5 sm:py-3
@@ -175,7 +219,10 @@ export function HeaderNav({
                 {searchQuery && (
                     <button
                         type="button"
-                        onClick={() => onSearchChange('')}
+                        onClick={() => {
+                            onSearchChange('')
+                            setShowSearchSuggestions(false)
+                        }}
                         aria-label="Clear search"
                         className="absolute right-2.5 top-1/2
                 flex h-6 w-6 -translate-y-1/2
@@ -186,6 +233,37 @@ export function HeaderNav({
                     >
                         <X size={14} />
                     </button>
+                )}
+
+                {searchSuggestions.length > 0 && showSearchSuggestions && searchQuery.trim() && (
+                    <div
+                        id="project-search-suggestions"
+                        role="listbox"
+                        className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-gray-100 bg-white py-1 shadow-xl dark:border-gray-700 dark:bg-gray-900"
+                    >
+                        {matchingSuggestions.length > 0 ? matchingSuggestions.map((suggestion, index) => (
+                            <button
+                                key={suggestion.id}
+                                type="button"
+                                role="option"
+                                aria-selected={index === activeSuggestionIndex}
+                                onMouseEnter={() => setActiveSuggestionIndex(index)}
+                                onMouseDown={event => event.preventDefault()}
+                                onClick={() => chooseSuggestion(suggestion.label)}
+                                className={`flex w-full flex-col px-4 py-2.5 text-left transition ${index === activeSuggestionIndex
+                                    ? 'bg-blue-50 text-[#071030] dark:bg-blue-950/50 dark:text-white'
+                                    : 'text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-800'
+                                    }`}
+                            >
+                                <span className="truncate text-sm font-semibold">{suggestion.label}</span>
+                                {suggestion.description && (
+                                    <span className="mt-0.5 truncate text-xs text-gray-500 dark:text-gray-400">{suggestion.description}</span>
+                                )}
+                            </button>
+                        )) : (
+                            <p className="px-4 py-3 text-sm text-gray-500 dark:text-gray-400">No matching projects.</p>
+                        )}
+                    </div>
                 )}
             </div>
 
@@ -272,48 +350,6 @@ export function HeaderNav({
                                         </div>
                                     ))
                                 )}
-                            </div>
-                        </div>
-                    )}
-                </div>
-
-                {/* USER PROFILE DROPDOWN */}
-                <div className="relative" ref={profileMenuRef}>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setShowProfileMenu(prev => !prev)
-                            setShowNotifications(false)
-                        }}
-                        className="flex items-center gap-3 rounded-full p-1 transition hover:bg-gray-100 dark:hover:bg-gray-800"
-                        aria-label="User menu"
-                        aria-expanded={showProfileMenu}
-                    >
-                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#d2d2d253] font-semibold text-[#071030] dark:bg-blue-900 dark:text-blue-200">
-                            {userInitial}
-                        </div>
-                    </button>
-
-                    {showProfileMenu && (
-                        <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-100 bg-white p-4 shadow-xl dark:border-gray-800 dark:bg-gray-900 z-50">
-                            <div className="border-b border-gray-100 pb-3 dark:border-gray-800">
-                                <p className="text-sm font-bold text-[#071030] dark:text-white truncate">
-                                    {user?.name || 'User'}
-                                </p>
-                                <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                                    {user?.email || ''}
-                                </p>
-                            </div>
-
-                            <div className="mt-2 border-t border-gray-100 pt-2 dark:border-gray-800">
-                                <button
-                                    type="button"
-                                    onClick={handleLogout}
-                                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
-                                >
-                                    <span>↪</span>
-                                    Log Out
-                                </button>
                             </div>
                         </div>
                     )}
