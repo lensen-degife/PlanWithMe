@@ -1187,7 +1187,7 @@ function ProjectDetailsPage() {
                                                     onClick={e => e.stopPropagation()}
                                                     className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-gray-100 bg-white p-5 shadow-xl sm:p-6 dark:border-gray-800 dark:bg-gray-900">
                                                     <div className="flex items-center justify-between border-b border-gray-100 pb-3 dark:border-gray-800">
-                                                        <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+                                                        <h2 className="title">
                                                             Create a New Task
                                                         </h2>
                                                         <button
@@ -1211,7 +1211,7 @@ function ProjectDetailsPage() {
                                                                 onChange={e => setTitle(e.target.value)}
                                                                 placeholder="Task title (e.g. Design wireframes)"
                                                                 required
-                                                                className={inputClass}
+                                                                className='auth-input'
                                                             />
                                                         </div>
 
@@ -1223,8 +1223,8 @@ function ProjectDetailsPage() {
                                                                 value={description}
                                                                 onChange={e => setDescription(e.target.value)}
                                                                 placeholder="Optional task description and deliverables..."
-                                                                rows={3}
-                                                                className={inputClass}
+                                                                rows={2}
+                                                                className='auth-input'
                                                             />
                                                         </div>
 
@@ -1277,17 +1277,11 @@ function ProjectDetailsPage() {
                                                         </div>
 
                                                         <div className="flex justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => setShowTaskForm(false)}
-                                                                className="rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-600 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                                                            >
-                                                                Cancel
-                                                            </button>
+
                                                             <button
                                                                 type="submit"
                                                                 disabled={creatingTask || !title.trim()}
-                                                                className={`${buttonClass} relative inline-flex items-center justify-center`}
+                                                                className='main_btn relative inline-flex items-center justify-center disabled:opacity-75 disabled:cursor-not-allowed'
                                                             >
                                                                 {creatingTask && (
                                                                     <span
@@ -1297,6 +1291,15 @@ function ProjectDetailsPage() {
                                                                 )}
                                                                 <span className={creatingTask ? 'invisible' : ''}>Create Task</span>
                                                             </button>
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setShowTaskForm(false)}
+                                                                className="sub_btn"
+                                                            >
+                                                                Cancel
+                                                            </button>
+
                                                         </div>
                                                     </form>
                                                 </section>
