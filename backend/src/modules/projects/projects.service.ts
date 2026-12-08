@@ -333,13 +333,14 @@ export const updateProject = async (projectId: string, userId: string, data: {
     })
 };
 
-export const deleteProject = async (projectId: string, userId: string) => {
+export const deleteProject = async (projectId: string, userId: string, expectedVersion: number) => {
     return prisma.$transaction(async (tx) => {
 
 
         const project = await tx.project.findUnique({
             where: {
-                id: projectId
+                id: projectId,
+                version: expectedVersion
             }
         })
         if (!project) {
