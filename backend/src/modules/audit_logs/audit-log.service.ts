@@ -4,7 +4,7 @@ import { AppError } from '../../utils/AppError'
 
 interface CreateAuditLogInput {
     actorId: string;
-    projectId: string;
+    projectId?: string | null;
     action: string;
     entityType: string;
     entityId?: string;

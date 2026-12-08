@@ -339,8 +339,7 @@ export const deleteProject = async (projectId: string, userId: string, expectedV
 
         const project = await tx.project.findUnique({
             where: {
-                id: projectId,
-                version: expectedVersion
+                id: projectId
             }
         })
         if (!project) {
@@ -359,12 +358,14 @@ export const deleteProject = async (projectId: string, userId: string, expectedV
         if (!membership || membership.role !== 'OWNER') {
             throw new AppError('Not allowed to delete this project', 403);
         }
-        const result = await tx.project.delete({
-            where: {
-                id: projectId
-            }
 
-        })
+        if (expectedVersion !== undefined && project.version !== expectedVersion) {
+            throw new AppError(
+                "Project was modified by another user. Please refresh and try again.",
+                409
+            )
+        }
+
         await createAuditLog({
             actorId: userId,
             projectId,
@@ -375,7 +376,12 @@ export const deleteProject = async (projectId: string, userId: string, expectedV
                 description: project.description
             }
         }, tx)
-        return result;
+        return await tx.project.delete({
+            where: {
+                id: projectId
+            }
+
+        });
     })
 
 }

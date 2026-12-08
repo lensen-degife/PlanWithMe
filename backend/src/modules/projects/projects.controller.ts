@@ -69,7 +69,7 @@ export const updateProjectController = async (req: Request<{ projectId: string }
 
 export const deleteProjectController = async (req: Request<{ projectId: string }>, res: Response, next: NextFunction) => {
     try {
-        const {version, ...data} = req.body;
+        const {version, ...data} = req.body ?? {};
         const project = await deleteProject(req.params.projectId, req.user!.userId, version );
 
         return res.status(200).json({
